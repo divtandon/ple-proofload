@@ -1,6 +1,6 @@
 # Design
 
-Status: proposed, 2026-12-14.
+Status: approved, 2026-12-14.
 
 ## Intent
 An agent harness for Physical-Engineering's Last Exam that scores well for its cost, plus a small
@@ -35,6 +35,18 @@ model. Development on a 24-core laptop with 24 GB for WSL and a $300 trial credi
   before the time limit with deliverables written.
 - Tools, added only if the baseline failures call for them: document reading, unit conversion,
   A* routing, clash detection, self-check.
+
+## Verification ideas (each kept only if it improves score or cost)
+| Idea | Source | Targets |
+|---|---|---|
+| Write a code table as a decision table; test the edges of each band | decision tables, boundary values | Wrong code clause |
+| Dimension vectors: a formula is valid only if both sides match | nullspace | Unit errors |
+| Coordinate transforms between drawing grids | linear transformations | Misread callouts |
+| Belief that a deliverable is correct, updated by each check | exact inference | Stopping early or late |
+| Check, fix or submit by expected value per cost | MDPs, final (expectimax) | Score vs cost |
+| A* routing, 3D clash detection | graph search, linear algebra | Routing tasks |
+| SQLite store of runs and failures | relational databases | Failure analysis |
+| CI on every push | continuous integration | Reproducibility |
 
 ## Job runner (not part of the submitted agent's logic)
 - Coordinator: SQLite queue of task IDs, pinned to one harness commit and model.
