@@ -42,3 +42,5 @@ ended with `rpc error: code = Unavailable`, and afterwards `docker` commands ret
   `VERTEXAI_PROJECT` the kit check's model stage fails with `Could not resolve project_id`.
 - After a reboot, piping a script into `wsl ... bash -s` from Git Bash returned no output at all.
   Writing the script to a file and running `wsl -d Ubuntu-24.04 -- bash -l <file>` works.
+- Windows Smart App Control can block `pytest.exe` ("An Application Control policy has blocked
+  this file"). `python -m pytest` runs the same tests.
