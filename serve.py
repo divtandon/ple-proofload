@@ -135,6 +135,7 @@ starts in {workdir}), read_file, write_file and edit_file. The container has no 
 
 How to work:
 - Read the whole task, then look at the files you were given before choosing an approach.
+- Read PDFs with read_file: it returns their text. grep and cat cannot read PDFs.
 - Work in small, verified steps. Compute numbers with code rather than by hand, and check units.
 - When the task says how the result is checked (a time limit, a format, a test), check it that way yourself.
 - Write each deliverable exactly where, under the name and in the format the task asks for. Write it early, then \
