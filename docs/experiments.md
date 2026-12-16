@@ -7,6 +7,7 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
 | 0 | 2026-12-15 | official `minimal` sample, unchanged | gemma-4-26b | 2 | 0.039 (0.078, 0.000) | 2.92M | 18.7k | Both wrote deliverables; one task used 2.7M input tokens in 10 min |
 | 1 | 2026-12-15 | official `custom-openai` sample, unchanged | gemma-4-26b | 3 | 0.054 (–, 0.135, 0.026) | 2.26M | 56.3k | Landscape task not graded (local judge failed); third task is the office task `solar-supplemental-review` |
 | 2 | 2026-12-15 | official `plan-verify` sample, unchanged | gemma-4-26b | 2 | 0.099 (0.078, 0.120) | 2.32M | 48.3k | Only sample that scored on both tasks |
+| 3 | 2026-12-16 | ple-proofload v1: custom-openai + PDF text in `read_file` + one review turn | gemma-4-26b | 3 | 0.114 (–, 0.212, 0.130) | 4.20M | 43.1k | Same tasks as run 1; landscape again not graded by the local judge |
 
 ## Observations
 
@@ -27,3 +28,9 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
   unknown, not zero.
 - Decision for Dec 17: base on `custom-openai` (MCP support, history compaction, retries,
   finish margin) and borrow plan-verify's check-before-finish step as the first self-check.
+- Run 3 vs run 1 (same 3 tasks, one run each, so noisy): memo 0.135 -> 0.212, office task
+  0.026 -> 0.130. Input tokens nearly doubled (2.26M -> 4.20M; about $0.59 at the assumed price).
+- Run 3: the PDF change never fired. The agent called `read_file` only 5 times, never on a PDF;
+  it reads files through bash. The gain is the review turn or run-to-run noise. The review turn
+  was not logged, so v1.1 logs it. To make PDF reading count, the prompt must point the agent at
+  `read_file` for PDFs.
