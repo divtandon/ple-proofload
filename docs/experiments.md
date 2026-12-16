@@ -5,6 +5,8 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
 | # | Date | Harness | Model | Tasks | Mean score | Input tokens | Output tokens | Notes |
 |---|---|---|---|---|---|---|---|---|
 | 0 | 2026-12-15 | official `minimal` sample, unchanged | gemma-4-26b | 2 | 0.039 (0.078, 0.000) | 2.92M | 18.7k | Both wrote deliverables; one task used 2.7M input tokens in 10 min |
+| 1 | 2026-12-15 | official `custom-openai` sample, unchanged | gemma-4-26b | 3 | 0.054 (–, 0.135, 0.026) | 2.26M | 56.3k | Landscape task not graded (local judge failed); third task is the office task `solar-supplemental-review` |
+| 2 | 2026-12-15 | official `plan-verify` sample, unchanged | gemma-4-26b | 2 | 0.099 (0.078, 0.120) | 2.32M | 48.3k | Only sample that scored on both tasks |
 
 ## Observations
 
@@ -13,3 +15,15 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
   first candidate fix.
 - Run 0: input tokens grow with every turn because the full history is re-sent; 2.7M input for
   15k output on one task. The `custom-openai` sample compacts history at 90k tokens.
+
+- Runs 0-2, same two tasks (landscape-sheet-revision, fire-test-validation-memo):
+  minimal 0.078 / 0.000, custom-openai not graded / 0.135, plan-verify 0.078 / 0.120.
+  The memo task goes from 0 to about 0.13 with either richer sample. Cost per run was
+  about $0.35-0.38 at the assumed Gemma price.
+- Run 1: custom-openai spent 944k input tokens on the office task but scored only 0.026, so
+  using the office tools well is a large open gap.
+- Run 1: on the landscape task custom-openai finished in 139 s (44 shell calls, 3 failed), but
+  the local Gemma judge returned no criteria three times and again on `--regrade`. The score is
+  unknown, not zero.
+- Decision for Dec 17: base on `custom-openai` (MCP support, history compaction, retries,
+  finish margin) and borrow plan-verify's check-before-finish step as the first self-check.
