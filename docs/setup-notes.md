@@ -34,3 +34,7 @@ ended with `rpc error: code = Unavailable`, and afterwards `docker` commands ret
   configured region.
 - The kit's default judge is Claude Opus 5.5, which the trial does not serve; local runs use
   `gemma-4-26b-judge`, so judged scores are approximate.
+- The local Gemma judge can fail on a task: on landscape-sheet-revision (custom-openai run) it
+  returned an empty criteria list (`criterion index mismatch: missing [0..17]`) on all 3 attempts
+  and again on `--regrade`. Such tasks show as "grader failed" and count 0; report them as
+  unmeasured.
