@@ -17,6 +17,9 @@ class FakeSession:
   def time_left(self):
     return self.left
 
+  async def log(self, text):
+    pass
+
 
 def run(left, answers):
   agent = serve.Agent(FakeSession(left))

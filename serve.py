@@ -899,6 +899,7 @@ class Agent:
             left is None or left > self.finish_margin + CHECK_MIN_SEC
         ):
           self.checked = True
+          await self.session.log("review turn: asked the model to check its work")
           self.messages.append({"role": "user", "content": CHECK_PROMPT})
           continue
         if visible(reply.text) or nudges >= 2:
