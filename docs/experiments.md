@@ -9,7 +9,7 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
 | 2 | 2026-12-15 | official `plan-verify` sample, unchanged | gemma-4-26b | 2 | 0.099 (0.078, 0.120) | 2.32M | 48.3k | Only sample that scored on both tasks |
 | 3 | 2026-12-16 | ple-proofload v1: custom-openai + PDF text in `read_file` + one review turn | gemma-4-26b | 3 | 0.114 (–, 0.212, 0.130) | 4.20M | 43.1k | Same tasks as run 1; landscape again not graded by the local judge |
 | 4 | 2026-12-16 | v1 + prompt line: read PDFs with `read_file` | gemma-4-26b | 3 | 0.127 (–, 0.341, 0.039) | 3.71M | 72.2k | Review turn fired on all 3 tasks; PDF tool still unused |
-| 5 | 2026-12-16 | v3: + `read_file <path>` typed in bash runs the real tool | gemma-4-26b | 3 | pending | pending | pending | Memo task looped: same grep 574 times |
+| 5 | 2026-12-16 | v3: + `read_file <path>` typed in bash runs the real tool | gemma-4-26b | 3 | 0.009 (–, 0.000, 0.026) | 3.35M | 55.8k | Memo task looped (same grep 574 times) and scored 0 |
 
 ## Observations
 
@@ -46,4 +46,7 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
   in total, against about 50 before). History was compacted once ("replaced 64 messages with
   notes"), then the run ended with a 400 error from the model server after its summary, and no
   review turn. Next fix: a repeat guard. When the same tool call comes 3 times in a row, the harness
-  returns a note asking for a different approach instead of running it again.
+  returns a note asking for a different approach instead of running it again (added in b54ab30).
+- Run 5 cost about $0.45, no more than other runs: compaction kept the prompt short while it
+  looped. The cost of the loop was the task: memo fell from 0.21-0.34 to 0. Estimated spend
+  for all runs so far: about $2.70 at the assumed Gemma price.
