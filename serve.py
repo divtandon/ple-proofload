@@ -33,6 +33,7 @@ import json
 import os
 import posixpath
 import re
+import shlex
 import sys
 import types
 from typing import Any
@@ -206,7 +207,8 @@ TOOLS = [
     ),
     tool(
         "read_file",
-        "Read a text file from the task container.",
+        "Read a text file from the task container; for a PDF it returns the"
+        " extracted text.",
         ["path"],
         path={"type": "string"},
     ),
@@ -1591,12 +1593,30 @@ class Agent:
       Decoded file contents, or a notice if the file is binary or empty.
     """
     data = await self.session.read_file(self.path(path))
+    if data.startswith(b"%PDF-"):
+      return await self.pdf_text(path, len(data))
     if b"\0" in data[:8192]:
       return (
           f"{path} is a binary file ({len(data)} bytes); inspect it with bash"
           " (python3, unzip -l, ...)"
       )
     return data.decode("utf-8", "replace") or "(empty file)"
+
+  async def pdf_text(self, path: str, size: int) -> str:
+    """Extracts a PDF's text in the container: pdftotext, else pypdf."""
+    p = shlex.quote(self.path(path))
+    out = await self.bash(
+        f"pdftotext -layout {p} - 2>/dev/null || python3 -c 'import sys, pypdf;"
+        ' print("\\f".join(pg.extract_text() or "" for pg in'
+        f" pypdf.PdfReader(sys.argv[1]).pages))' {p}"
+    )
+    code, _, text = out.partition("\n")
+    if code != "exit code 0" or text.strip() in ("", "(no output)"):
+      return (
+          f"{path} is a PDF ({size} bytes) with no extractable text (scanned,"
+          " or no PDF tool in the container); inspect it with bash (python3)"
+      )
+    return f"[text extracted from PDF {path}; pages separated by form feeds]\n{text}"
 
   async def write_file(
       self, path: str, content: str, append: bool = False
