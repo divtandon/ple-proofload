@@ -18,6 +18,10 @@ JUDGE_MODEL=<model>-judge
 **Docker not running after a restart.** `kit check` fails at `build` with a `dockerDesktopLinuxEngine`
 pipe error. Start Docker Desktop and wait for `docker info` to answer.
 
+**Docker crash while building a large task image.** Building an office-task image (about 17 GB)
+ended with `rpc error: code = Unavailable`, and afterwards `docker` commands returned HTTP 500.
+`docker desktop restart` fixed it; the partial build stayed in the build cache.
+
 **Memory.** WSL defaults to half of RAM. The largest dev task needs about 16.25 GB, so
 `%UserProfile%\.wslconfig` sets `memory=24GB`.
 
