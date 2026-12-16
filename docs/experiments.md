@@ -8,6 +8,7 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
 | 1 | 2026-12-15 | official `custom-openai` sample, unchanged | gemma-4-26b | 3 | 0.054 (–, 0.135, 0.026) | 2.26M | 56.3k | Landscape task not graded (local judge failed); third task is the office task `solar-supplemental-review` |
 | 2 | 2026-12-15 | official `plan-verify` sample, unchanged | gemma-4-26b | 2 | 0.099 (0.078, 0.120) | 2.32M | 48.3k | Only sample that scored on both tasks |
 | 3 | 2026-12-16 | ple-proofload v1: custom-openai + PDF text in `read_file` + one review turn | gemma-4-26b | 3 | 0.114 (–, 0.212, 0.130) | 4.20M | 43.1k | Same tasks as run 1; landscape again not graded by the local judge |
+| 4 | 2026-12-16 | v1 + prompt line: read PDFs with `read_file` | gemma-4-26b | 3 | 0.127 (–, 0.341, 0.039) | 3.71M | 72.2k | Review turn fired on all 3 tasks; PDF tool still unused |
 
 ## Observations
 
@@ -34,3 +35,8 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
   it reads files through bash. The gain is the review turn or run-to-run noise. The review turn
   was not logged, so v1.1 logs it. To make PDF reading count, the prompt must point the agent at
   `read_file` for PDFs.
+- Run 4: the review turn fired on all 3 tasks. The PDF prompt did not work: Gemma typed
+  `read_file <path>` as a bash command (failed), then ran `cat` on the PDF. Fix in v3: the harness
+  runs a bash command of exactly `read_file <path>` as the real tool.
+- Runs 3 vs 4 show the noise: memo 0.212 -> 0.341, office task 0.130 -> 0.039, with no change
+  that touched either. Single runs cannot separate changes smaller than about 0.1 per task.
