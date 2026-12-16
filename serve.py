@@ -164,6 +164,10 @@ CHECK_PROMPT = """Before you finish, check your work as a reviewer would:
 2. Open every deliverable from disk: it exists at the required path, in the required format, and is complete.
 3. Recompute the key numbers with code; check units and orders of magnitude.
 Fix anything wrong, then answer again with your final summary."""
+# a model stuck in a loop repeats one tool call; stop running it at the third
+REPEAT_LIMIT = 3
+REPEAT_NOTE = ("Not run: you made this exact call twice in a row already and got the same result. Use what"
+               " you have, or try a different approach.")
 CHECK_MIN_SEC = 300  # skip the review when less time than this is left
 
 SUMMARY_PROMPT = """The conversation is getting long, so the earlier turns will be removed. Write notes that let you \
@@ -830,6 +834,7 @@ class Agent:
     # whether calls go to the Responses API rather than Chat Completions
     self.responses = MODEL.lower().startswith(RESPONSES_MODELS)
     self.finish_margin = FINISH_MARGIN_SEC
+    self.last_call, self.repeats = None, 0  # for the repeat guard
     self.checked = False  # whether the review turn (CHECK_PROMPT) was given
 
   async def run(self) -> str:
@@ -916,11 +921,18 @@ class Agent:
         continue
       nudges, head = 0, ""
       for call, args in zip(reply.calls.values(), arguments):
-        result = (
-            await self.run_tool(call["name"], args)
-            if isinstance(args, dict)
-            else args
-        )
+        key = (call["name"], json.dumps(args, sort_keys=True))
+        self.repeats = self.repeats + 1 if key == self.last_call else 1
+        self.last_call = key
+        if self.repeats >= REPEAT_LIMIT:
+          result = REPEAT_NOTE
+          await self.session.log(f"repeat guard: {call['name']} x{self.repeats}")
+        else:
+          result = (
+              await self.run_tool(call["name"], args)
+              if isinstance(args, dict)
+              else args
+          )
         if reply.finish == "length" and isinstance(args, str):
           result += (
               f" Your reply hit the {self.max_output}-token output limit; write"

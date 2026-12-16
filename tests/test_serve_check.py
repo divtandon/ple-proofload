@@ -1,4 +1,5 @@
 import asyncio
+import json
 import sys
 from pathlib import Path
 
@@ -29,12 +30,26 @@ def run(left, answers):
     return ""
 
   async def complete(**_):
-    reply = serve.Reply()
-    reply.text, reply.finish = next(replies), "stop"
+    reply, answer = serve.Reply(), next(replies)
+    if isinstance(answer, dict):  # a tool call
+      reply.calls = {0: {"id": "c", "name": "bash", "arguments": json.dumps(answer),
+                         "extra": {}, "function_extra": {}}}
+      reply.finish = "tool_calls"
+    else:
+      reply.text, reply.finish = answer, "stop"
     return reply
 
+  ran = []
+
+  async def bash(command, timeout_sec=120):
+    ran.append(command)
+    return "exit code 0\nsame"
+
+  agent.bash = bash
+  agent.ran = ran
+
   agent.connect_mcp, agent.complete = no_mcp, complete
-  return asyncio.run(agent.run()), agent.messages
+  return asyncio.run(agent.run()), agent.messages, agent.ran
 
 
 def prompts(messages):
@@ -42,11 +57,19 @@ def prompts(messages):
 
 
 def test_review_turn_given_once_before_finishing():
-  out, messages = run(3600, ["Done: beam.md", "Checked; fixed units. beam.md"])
+  out, messages, _ = run(3600, ["Done: beam.md", "Checked; fixed units. beam.md"])
   assert out == "Checked; fixed units. beam.md"
   assert len(prompts(messages)) == 1
 
 
 def test_no_review_when_time_is_short():
-  out, messages = run(serve.FINISH_MARGIN_SEC + 60, ["Done: beam.md"])
+  out, messages, _ = run(serve.FINISH_MARGIN_SEC + 60, ["Done: beam.md"])
   assert out == "Done: beam.md" and not prompts(messages)
+
+
+def test_repeat_guard_stops_third_identical_call():
+  grep, ls = {"command": "grep -r 131 ."}, {"command": "ls"}
+  _, messages, ran = run(3600, [grep, grep, grep, grep, ls, grep, "Done", "Done"])
+  assert ran == ["grep -r 131 .", "grep -r 131 .", "ls", "grep -r 131 ."]
+  notes = [m for m in messages if m["role"] == "tool" and m["content"].startswith("Not run")]
+  assert len(notes) == 2
