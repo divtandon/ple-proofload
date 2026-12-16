@@ -1587,6 +1587,13 @@ class Agent:
     Returns:
       Formatted exit code and command output string.
     """
+    # Gemma types the read_file tool as a shell command; run the tool instead
+    try:
+      words = shlex.split(command)
+    except ValueError:
+      words = []
+    if len(words) == 2 and words[0] == "read_file":
+      return await self.read_file(words[1])
     cap = int(self.session.limits.get("exec_timeout_sec") or 600)
     left = self.session.time_left()
     if left is not None:
