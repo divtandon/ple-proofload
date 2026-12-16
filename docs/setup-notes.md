@@ -38,3 +38,7 @@ ended with `rpc error: code = Unavailable`, and afterwards `docker` commands ret
   returned an empty criteria list (`criterion index mismatch: missing [0..17]`) on all 3 attempts
   and again on `--regrade`. Such tasks show as "grader failed" and count 0; report them as
   unmeasured.
+- Start the model proxy with `local.env` loaded (`set -a; . ./local.env; set +a`). Without
+  `VERTEXAI_PROJECT` the kit check's model stage fails with `Could not resolve project_id`.
+- After a reboot, piping a script into `wsl ... bash -s` from Git Bash returned no output at all.
+  Writing the script to a file and running `wsl -d Ubuntu-24.04 -- bash -l <file>` works.
