@@ -157,6 +157,14 @@ The task also offers its own tools, listed below by server. Call mcp_find to see
 to run it.
 {catalog}"""
 
+# ple-proofload: one review turn before the agent may finish (plan-verify's idea)
+CHECK_PROMPT = """Before you finish, check your work as a reviewer would:
+1. Re-read the task and list every requirement; confirm each one is met.
+2. Open every deliverable from disk: it exists at the required path, in the required format, and is complete.
+3. Recompute the key numbers with code; check units and orders of magnitude.
+Fix anything wrong, then answer again with your final summary."""
+CHECK_MIN_SEC = 300  # skip the review when less time than this is left
+
 SUMMARY_PROMPT = """The conversation is getting long, so the earlier turns will be removed. Write notes that let you \
 continue without them: what the task requires, what you found in the files, every file you created or changed (with \
 its path and state), the numbers and decisions so far, and what remains to do. Be specific."""
@@ -821,6 +829,7 @@ class Agent:
     # whether calls go to the Responses API rather than Chat Completions
     self.responses = MODEL.lower().startswith(RESPONSES_MODELS)
     self.finish_margin = FINISH_MARGIN_SEC
+    self.checked = False  # whether the review turn (CHECK_PROMPT) was given
 
   async def run(self) -> str:
     """Runs the agent tool-calling loop until the task is complete.
@@ -885,6 +894,12 @@ class Agent:
                   " content in files with write_file rather than in a reply."
               ),
           })
+          continue
+        if visible(reply.text) and not self.checked and (
+            left is None or left > self.finish_margin + CHECK_MIN_SEC
+        ):
+          self.checked = True
+          self.messages.append({"role": "user", "content": CHECK_PROMPT})
           continue
         if visible(reply.text) or nudges >= 2:
           return text or self.session.final_message
