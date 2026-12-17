@@ -41,6 +41,7 @@ from typing import Any
 
 import openai
 import taskbridge
+import units
 
 MODEL = os.environ.get("MODEL_NAME", "")
 # The model's highest reasoning level: max for Claude, GLM, GPT-6 and
@@ -137,6 +138,7 @@ starts in {workdir}), read_file, write_file and edit_file. The container has no 
 How to work:
 - Read the whole task, then look at the files you were given before choosing an approach.
 - Read PDFs with read_file: it returns their text. grep and cat cannot read PDFs.
+- Convert units with the units tool; it refuses mismatched dimensions.
 - Work in small, verified steps. Compute numbers with code rather than by hand, and check units.
 - When the task says how the result is checked (a time limit, a format, a test), check it that way yourself.
 - Write each deliverable exactly where, under the name and in the format the task asks for. Write it early, then \
@@ -258,6 +260,16 @@ TOOLS = [
         old_text={"type": "string"},
         new_text={"type": "string"},
         replace_all={"type": "boolean"},
+    ),
+    tool(
+        "units",
+        "Convert a value between units, e.g. 1 kip to kN or 20 degC to K. Refuses"
+        " units of different dimensions. Write compound units with * and /"
+        " (kN*m, N/mm^2, W/m*K).",
+        ["value", "from_unit", "to_unit"],
+        value={"type": "number"},
+        from_unit={"type": "string"},
+        to_unit={"type": "string"},
     ),
 ]
 MCP_TOOLS = [
@@ -1589,6 +1601,7 @@ class Agent:
           "read_file": self.read_file,
           "write_file": self.write_file,
           "edit_file": self.edit_file,
+          "units": self.units,
       }.get(name)
       return (
           clip(await handler(**args))
@@ -1670,6 +1683,13 @@ class Agent:
           " (python3, unzip -l, ...)"
       )
     return data.decode("utf-8", "replace") or "(empty file)"
+
+  async def units(self, value: float, from_unit: str, to_unit: str) -> str:
+    """Converts `value` with units.py, to 6 significant figures."""
+    try:
+      return f"{units.convert(float(value), from_unit, to_unit):.6g} {to_unit}"
+    except ValueError as exc:
+      return f"error: {exc}"
 
   async def pdf_text(self, path: str, size: int) -> str:
     """Extracts a PDF's text in the container: pdftotext, else pypdf."""
