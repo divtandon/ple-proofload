@@ -42,7 +42,8 @@ def test_label_rules():
     cases = [
         (row(kind="grader failed", log=False, errors=3), "unmeasured"),
         (row(log=False), "no log"),
-        (row(errors=1, guard=1), "harness error"),
+        (row(errors=1, max_repeat=574), "loop"),  # the loop caused the error (run 5)
+        (row(errors=1), "harness error"),
         (row(guard=1, review=0), "loop"),
         (row(max_repeat=10), "loop"),
         (row(max_repeat=9), "ok"),

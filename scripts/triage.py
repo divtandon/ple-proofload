@@ -16,8 +16,8 @@ STAGE2_MIN = 0.138  # Stage 2 needs at least this mean score
 RULES = [
     (lambda r: r["kind"] == "grader failed", "unmeasured"),
     (lambda r: not r["log"], "no log"),
+    (lambda r: r["guard"] > 0 or r["max_repeat"] >= 10, "loop"),  # before errors: a loop can cause one
     (lambda r: r["errors"] > 0, "harness error"),
-    (lambda r: r["guard"] > 0 or r["max_repeat"] >= 10, "loop"),
     (lambda r: r["review"] == 0, "no review"),
     (lambda r: r["score"] == 0, "zero"),
     (lambda r: r["score"] < STAGE2_MIN, "low"),

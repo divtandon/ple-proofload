@@ -46,8 +46,8 @@
     |---|---|---|
     | 1 | `kind == "grader failed"` | `unmeasured` |
     | 2 | no log file | `no log` |
-    | 3 | `errors > 0` | `harness error` |
-    | 4 | `guard > 0` or `max_repeat >= 10` | `loop` |
+    | 3 | `guard > 0` or `max_repeat >= 10` | `loop` (before errors: a loop can cause one) |
+    | 4 | `errors > 0` | `harness error` |
     | 5 | `review == 0` | `no review` |
     | 6 | `score == 0` | `zero` |
     | 7 | `score < 0.138` | `low` |
