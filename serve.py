@@ -35,6 +35,7 @@ import posixpath
 import re
 import shlex
 import sys
+import time
 import types
 from typing import Any
 
@@ -169,6 +170,10 @@ REPEAT_LIMIT = 3
 REPEAT_NOTE = ("Not run: you made this exact call twice in a row already and got the same result. Use what"
                " you have, or try a different approach.")
 CHECK_MIN_SEC = 300  # skip the review when less time than this is left
+# the kit allows hours per task; past these the score rarely rises but cost does
+BUDGET_SEC = int(os.environ.get("BUDGET_SEC", "1200"))
+BUDGET_TOKENS = int(os.environ.get("BUDGET_TOKENS", "3000000"))  # prompt tokens, summed over calls
+GUARD_STOP = 10  # repeats refused by the guard before the run is ended
 
 SUMMARY_PROMPT = """The conversation is getting long, so the earlier turns will be removed. Write notes that let you \
 continue without them: what the task requires, what you found in the files, every file you created or changed (with \
@@ -834,7 +839,8 @@ class Agent:
     # whether calls go to the Responses API rather than Chat Completions
     self.responses = MODEL.lower().startswith(RESPONSES_MODELS)
     self.finish_margin = FINISH_MARGIN_SEC
-    self.last_call, self.repeats = None, 0  # for the repeat guard
+    self.last_call, self.repeats, self.guarded = None, 0, 0  # for the repeat guard
+    self.spent = 0  # prompt tokens summed over calls, for BUDGET_TOKENS
     self.checked = False  # whether the review turn (CHECK_PROMPT) was given
 
   async def run(self) -> str:
@@ -865,10 +871,14 @@ class Agent:
     ]
     # head: the text of an answer cut off at the output limit
     nudges, head = 0, ""
+    start = time.monotonic()
     while True:
       left = self.session.time_left()
       if left is not None and left < self.finish_margin:
         return await self.finish("Time is almost up.")
+      if time.monotonic() - start >= BUDGET_SEC or self.spent > BUDGET_TOKENS:
+        await self.session.log(f"budget: stopped after {int(time.monotonic() - start)}s, {self.spent} tokens")
+        return await self.finish("You have used this task's time and token budget.")
       try:
         reply = await self.complete(head=head)
       except OutOfTime:
@@ -878,6 +888,7 @@ class Agent:
       # what it streamed is the answer if the summary call fails too
       except CutOff:
         return await self.finish("Time is almost up.")
+      self.spent += self.prompt_tokens
       arguments = [parse_arguments(call) for call in reply.calls.values()]
       if reply.text or reply.calls:
         # A turn with neither (its output went to hidden reasoning, or a content
@@ -926,6 +937,7 @@ class Agent:
         self.last_call = key
         if self.repeats >= REPEAT_LIMIT:
           result = REPEAT_NOTE
+          self.guarded += 1
           await self.session.log(f"repeat guard: {call['name']} x{self.repeats}")
         else:
           result = (
@@ -941,6 +953,8 @@ class Agent:
         self.messages.append(
             {"role": "tool", "tool_call_id": call["id"], "content": result}
         )
+      if self.guarded >= GUARD_STOP:
+        return await self.finish("You keep repeating the same tool call.")
       left = self.session.time_left()
       if left is not None:
         self.messages[-1]["content"] += f"\n[{int(left // 60)} minutes left]"

@@ -22,7 +22,7 @@ class FakeSession:
     pass
 
 
-def run(left, answers):
+def run(left, answers, tokens=0):
   agent = serve.Agent(FakeSession(left))
   replies = iter(answers)
 
@@ -31,6 +31,7 @@ def run(left, answers):
 
   async def complete(**_):
     reply, answer = serve.Reply(), next(replies)
+    agent.prompt_tokens = tokens
     if isinstance(answer, dict):  # a tool call
       reply.calls = {0: {"id": "c", "name": "bash", "arguments": json.dumps(answer),
                          "extra": {}, "function_extra": {}}}
@@ -73,3 +74,25 @@ def test_repeat_guard_stops_third_identical_call():
   assert ran == ["grep -r 131 .", "grep -r 131 .", "ls", "grep -r 131 ."]
   notes = [m for m in messages if m["role"] == "tool" and m["content"].startswith("Not run")]
   assert len(notes) == 2
+
+
+def test_time_budget_ends_the_run(monkeypatch):
+  monkeypatch.setattr(serve, "BUDGET_SEC", 0)
+  out, messages, ran = run(3600, ["Summary: partial beam.md", {"command": "ls"}])
+  assert out == "Summary: partial beam.md" and ran == []
+  assert "budget" in messages[-1]["content"]
+
+
+def test_token_budget_ends_the_run(monkeypatch):
+  monkeypatch.setattr(serve, "BUDGET_TOKENS", 2_500_000)
+  ls = {"command": "ls"}
+  out, _, ran = run(3600, [ls, ls | {"timeout_sec": 5}, {"command": "pwd"}, "Summary", "x"],
+                    tokens=1_000_000)
+  assert out == "Summary" and len(ran) == 3
+
+
+def test_repeated_guard_hits_end_the_run():
+  grep = {"command": "grep -r 131 ."}
+  answers = [grep] * (2 + serve.GUARD_STOP) + ["Summary: stopped looping", "x"]
+  out, messages, ran = run(3600, answers)
+  assert out == "Summary: stopped looping" and len(ran) == 2
