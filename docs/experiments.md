@@ -10,6 +10,7 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
 | 3 | 2026-12-16 | ple-proofload v1: custom-openai + PDF text in `read_file` + one review turn | gemma-4-26b | 3 | 0.114 (–, 0.212, 0.130) | 4.20M | 43.1k | Same tasks as run 1; landscape again not graded by the local judge |
 | 4 | 2026-12-16 | v1 + prompt line: read PDFs with `read_file` | gemma-4-26b | 3 | 0.127 (–, 0.341, 0.039) | 3.71M | 72.2k | Review turn fired on all 3 tasks; PDF tool still unused |
 | 5 | 2026-12-16 | v3: + `read_file <path>` typed in bash runs the real tool | gemma-4-26b | 3 | 0.009 (–, 0.000, 0.026) | 3.35M | 55.8k | Memo task looped (same grep 574 times) and scored 0 |
+| 6 | 2026-12-16 | v4: + repeat guard (3rd identical call in a row not run) | gemma-4-26b | 3 | 0.089 (–, 0.202, 0.065) | 5.40M | 32.4k | Clean run: no loops, review turn on all 3, PDFs read on 2 tasks |
 
 ## Observations
 
@@ -50,3 +51,9 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
 - Run 5 cost about $0.45, no more than other runs: compaction kept the prompt short while it
   looped. The cost of the loop was the task: memo fell from 0.21-0.34 to 0. Estimated spend
   for all runs so far: about $2.70 at the assumed Gemma price.
+- Run 6: a clean run. Tool calls 30-79 per task, review turn on all 3, PDFs read through
+  `read_file` on 2 tasks (6 reads), no harness errors. The repeat guard never triggered, so this
+  run does not test it; the unit test does. Memo 0.202 is within the 0.21-0.34 seen in runs 3-4.
+  Input tokens were the highest yet (5.40M, about $0.73), mostly the office task.
+- Across runs 3-6 the harness is stable but noisy. Next: run each version twice, and use the
+  full 29-task baseline (Dec 18-20) rather than these 3 tasks to judge changes.
