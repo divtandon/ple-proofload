@@ -12,8 +12,13 @@ serve = pytest.importorskip("serve")  # needs requirements.txt (openai)
 class FakeSession:
   workdir, instruction, final_message = "/work", "Size the beam.", ""
 
-  def __init__(self, left):
-    self.left = left
+  def __init__(self, left, lint=""):
+    self.left, self.lint, self.commands = left, lint, []
+
+  async def exec(self, command, timeout_sec=120):
+    self.commands.append(command)
+    out = self.lint if command.startswith("python3 - ") else ""
+    return {"exit_code": 0, "output": out}
 
   def time_left(self):
     return self.left
@@ -22,8 +27,8 @@ class FakeSession:
     pass
 
 
-def run(left, answers, tokens=0):
-  agent = serve.Agent(FakeSession(left))
+def run(left, answers, tokens=0, lint=""):
+  agent = serve.Agent(FakeSession(left, lint))
   replies = iter(answers)
 
   async def no_mcp():
@@ -54,7 +59,7 @@ def run(left, answers, tokens=0):
 
 
 def prompts(messages):
-  return [m for m in messages if m["content"] == serve.CHECK_PROMPT]
+  return [m for m in messages if m["content"].startswith(serve.CHECK_PROMPT)]
 
 
 def test_review_turn_given_once_before_finishing():
@@ -96,3 +101,14 @@ def test_repeated_guard_hits_end_the_run():
   answers = [grep] * (2 + serve.GUARD_STOP) + ["Summary: stopped looping", "x"]
   out, messages, ran = run(3600, answers)
   assert out == "Summary: stopped looping" and len(ran) == 2
+
+
+def test_review_turn_lists_hollow_deliverables():
+  out, messages, _ = run(3600, ["Done", "Fixed"], lint="out/basis.md: placeholder text ('dummy')\n")
+  [review] = prompts(messages)
+  assert "out/basis.md: placeholder text ('dummy')" in review["content"]
+
+
+def test_review_turn_without_findings_is_the_plain_prompt():
+  _, messages, _ = run(3600, ["Done", "Fixed"])
+  assert [m["content"] for m in prompts(messages)] == [serve.CHECK_PROMPT]

@@ -174,6 +174,10 @@ CHECK_MIN_SEC = 300  # skip the review when less time than this is left
 BUDGET_SEC = int(os.environ.get("BUDGET_SEC", "1200"))
 BUDGET_TOKENS = int(os.environ.get("BUDGET_TOKENS", "3000000"))  # prompt tokens, summed over calls
 GUARD_STOP = 10  # repeats refused by the guard before the run is ended
+# run by the harness before the review turn: the model says "verified" without opening its files
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "deliverable_check.py")) as f:
+  DELIVERABLE_CHECK = f.read()
+START_MARKER = "/tmp/.proofload_start"
 
 SUMMARY_PROMPT = """The conversation is getting long, so the earlier turns will be removed. Write notes that let you \
 continue without them: what the task requires, what you found in the files, every file you created or changed (with \
@@ -872,6 +876,7 @@ class Agent:
     # head: the text of an answer cut off at the output limit
     nudges, head = 0, ""
     start = time.monotonic()
+    await self.session.exec(f"touch {START_MARKER}", 10)
     while True:
       left = self.session.time_left()
       if left is not None and left < self.finish_margin:
@@ -916,8 +921,13 @@ class Agent:
             left is None or left > self.finish_margin + CHECK_MIN_SEC
         ):
           self.checked = True
-          await self.session.log("review turn: asked the model to check its work")
-          self.messages.append({"role": "user", "content": CHECK_PROMPT})
+          found = await self.deliverable_findings()
+          await self.session.log(f"review turn: asked the model to check its work; {len(found)} findings")
+          prompt = CHECK_PROMPT
+          if found:
+            prompt += ("\n\nThe harness opened the files you wrote and found these problems. Fix each one"
+                       " in the file itself:\n" + "\n".join(f"- {line}" for line in found[:30]))
+          self.messages.append({"role": "user", "content": prompt})
           continue
         if visible(reply.text) or nudges >= 2:
           return text or self.session.final_message
@@ -960,6 +970,15 @@ class Agent:
         self.messages[-1]["content"] += f"\n[{int(left // 60)} minutes left]"
       if self.prompt_tokens > self.compact_at():
         await self.compact()
+
+  async def deliverable_findings(self) -> list[str]:
+    """Runs deliverable_check.py in the container on files written since the start."""
+    dirs = " ".join(shlex.quote(d) for d in dict.fromkeys([self.session.workdir, "/app", "/filesystem"]))
+    result = await self.session.exec(
+        f"python3 - {START_MARKER} {dirs} <<'PROOFLOAD_EOF'\n{DELIVERABLE_CHECK}\nPROOFLOAD_EOF", 60)
+    if result.get("exit_code") != 0:
+      return []
+    return [line for line in (result.get("output") or "").splitlines() if line.strip()]
 
   async def finish(self, why: str) -> str:
     """Prompts the model for a final summary without tools when time is up.
