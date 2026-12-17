@@ -76,3 +76,24 @@ Triage labels: zero 10, loop 8, low 5, ok 4, no log 1, unmeasured 1.
   repeatedly, (3) check the deliverable exists before finishing. Each is gated on this run's
   evidence (at least 2 tasks).
 
+
+## Why "finished" tasks score 0 (run 7)
+
+Inspected only our own output files and each task's instructions (no grader files).
+9 of the 10 zero-score tasks wrote their deliverable, but the content is hollow:
+
+| Task | What we delivered |
+|---|---|
+| wind-diaphragm-shear | All 5 files present, but each of 9 worksheets has one data row, `calculations.pdf` is 1.4 KB, and `design_basis.md` says "This is a dummy design basis." |
+| mv-conveyance-study | Workbook partly filled; the report says only "Initial version." |
+| heat-rejection-life-cycle-cost | Three DXF drawings are 0 bytes; three calculation workbooks are byte-identical copies. |
+| cooling-water-flush-plan | Real content, but `acceptance_matrix.csv` rows have 8 values under a 10-column header. |
+| roof-deck-design | No deliverable. |
+
+- The task tells the agent to write an early complete version and improve it. Gemma writes the
+  placeholder, then never replaces it, and the review turn does not catch it: the model says it
+  checked without opening the files.
+- Next fix: a deliverable check run by the harness, not the model, before the review turn. It
+  lists files written during the task and flags empty files, placeholder text, identical copies,
+  near-empty tables and CSV rows that don't match their header. The findings go into the review
+  prompt. It's generic (no task names) and passes the 2-task gate (4 tasks).
