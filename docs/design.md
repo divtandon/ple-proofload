@@ -37,6 +37,19 @@ model. Development on a 24-core laptop with 24 GB for WSL and a $300 trial credi
 - Tools, added only if the baseline failures call for them: document reading, unit conversion,
   A* routing, clash detection, self-check.
 
+## Model choice
+
+- **Gemini cannot be used on this account.** On 2026-12-14 every Gemini model returned 403
+  "requires an eligible paid billing account" through the kit's proxy. One call succeeded
+  before the block. Unlocking Gemini means upgrading to a paid billing account, after which use
+  beyond the trial credit is charged. We don't upgrade: the project runs on the trial credit.
+- **What does answer on the trial:** Gemma 4 26B, gpt-oss 120B and GLM-5.2. Llama 4 Maverick
+  returned 404. Trial credit covers them: $9.53 used through Dec 17, $0 paid.
+- **Gemma 4 26B is the current model:** cheap and fast, and cost counts in the Stage 2 ranking.
+- **Being tested:** gpt-oss 120B on the same 8 tasks with the same harness code (76890c3) as the
+  Gemma run v5-budget. The entry uses whichever wins on score and cost; results go in
+  experiments.md.
+
 ## Verification ideas (each kept only if it improves score or cost)
 | Idea | Source | Targets |
 |---|---|---|
