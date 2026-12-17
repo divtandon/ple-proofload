@@ -29,7 +29,8 @@ model. Development on a 24-core laptop with 24 GB for WSL and a $300 trial credi
 | C. Distributed multi-agent harness | Higher cost per task, hurts ranking |
 
 ## Harness
-- Starts from the official sample that does best on 3 tasks. Model: Gemini 3.8 Flash.
+- Starts from the official `custom-openai` sample (decided 2026-12-15, docs/experiments.md runs 0-2).
+  Model: Gemma 4 26B; Gemini is refused on the trial billing account.
 - Loop: read the task, call tools, check the deliverables exist and parse, finish.
 - Reliability: retry 429, 5xx and dropped streams with backoff; never retry an unchanged 400; stop
   before the time limit with deliverables written.
@@ -60,4 +61,4 @@ model. Development on a 24-core laptop with 24 GB for WSL and a $300 trial credi
 The author writes unit conversion, A* routing and the job reassignment logic, with review.
 
 ## Decided later
-Starting sample, exact tools, judge and second model (from what the trial and free tiers allow).
+Exact tools, judge and second model (from what the trial and free tiers allow).
