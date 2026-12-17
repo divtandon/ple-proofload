@@ -11,6 +11,7 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
 | 4 | 2026-12-16 | v1 + prompt line: read PDFs with `read_file` | gemma-4-26b | 3 | 0.127 (–, 0.341, 0.039) | 3.71M | 72.2k | Review turn fired on all 3 tasks; PDF tool still unused |
 | 5 | 2026-12-16 | v3: + `read_file <path>` typed in bash runs the real tool | gemma-4-26b | 3 | 0.009 (–, 0.000, 0.026) | 3.35M | 55.8k | Memo task looped (same grep 574 times) and scored 0 |
 | 6 | 2026-12-16 | v4: + repeat guard (3rd identical call in a row not run) | gemma-4-26b | 3 | 0.089 (–, 0.202, 0.065) | 5.40M | 32.4k | Clean run: no loops, review turn on all 3, PDFs read on 2 tasks |
+| 7 | 2026-12-17 | v4 (af3e3e8), full dev set | gemma-4-26b | 29 | 0.056 (25 measured) | 70.86M | 1.36M | Baseline. About $10.76 at the assumed price; 13.4 h wall time |
 
 ## Observations
 
@@ -57,3 +58,21 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
   Input tokens were the highest yet (5.40M, about $0.73), mostly the office task.
 - Across runs 3-6 the harness is stable but noisy. Next: run each version twice, and use the
   full 29-task baseline (Dec 18-20) rather than these 3 tasks to judge changes.
+
+## Baseline failures (run 7, 29 tasks)
+
+Triage labels: zero 10, loop 8, low 5, ok 4, no log 1, unmeasured 1.
+
+| Cause | Tasks | What happened |
+|---|---|---|
+| Finished, scored 0 | data-hall-mep-routing, data-hall-mep-routing-offset, data-center-site-model, mv-conveyance-study, data-hall-device-takeoff, heat-rejection-life-cycle-cost, cooling-water-flush-plan, wind-diaphragm-shear, seismic-diaphragm-shear, roof-deck-design | Agent said "done" but the grader found nothing it could credit. device-takeoff: Gemma could not read the PNG drawings (no vision). The others need a deliverable check. |
+| Repeat loop | division-26-specifications (guard fired 1152 times), solar-witness-test-package (1081), eor-review-corrections (336), foundation-strategy (52), emergency-spillway-check, backfeed-energization-reply | The guard refuses the repeat but the model asks again; it does not break the loop. |
+| No time limit | emergency-spillway-check (118 min, stopped), backfeed-energization-reply (45 min, stopped), solar-witness-test-package (4.4 h, stopped) | The kit allows 6 h per task; our harness has no budget of its own. Stopped by hand. |
+| Not graded | pre-application-capacity-response (image build failed), landscape-sheet-revision, permission-to-operate-memo (local grader failed) | Not our harness. |
+
+- Mean 0.056 equals the untouched sample's 0.054 on 3 tasks: no gain shown yet on the full set.
+- Cost was about 10x the 3-task estimate: a few long, looping tasks used most of the tokens.
+- Next, in order: (1) a time and token budget per task, (2) end the run when the guard fires
+  repeatedly, (3) check the deliverable exists before finishing. Each is gated on this run's
+  evidence (at least 2 tasks).
+
