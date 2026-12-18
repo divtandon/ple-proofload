@@ -25,7 +25,9 @@ harness checks the files itself instead of trusting the report.
 
 - **Base:** the official `custom-openai` sample, chosen for its tool-server support, history
   compaction and retries.
-- **Reading:** `read_file` returns the text of PDFs.
+- **Reading:** `read_file` returns the text of PDFs. `view_image` shows the model an image or a PDF
+  page and can zoom into a region. Older images are dropped to save context, and a model without
+  vision continues on text alone.
 - **Budgets:** 20 minutes and 3M full-price input tokens per task; a cached token counts as a
   tenth. The agent sees this time limit, not the kit's. At 40% it is asked to save a first version
   if nothing is saved; at 80% the review turn runs early, so there is time to act on it.
@@ -44,10 +46,13 @@ harness checks the files itself instead of trusting the report.
 | Leases and heartbeats from distributed systems | `runner/` reassigns a job when its worker goes silent | Built, tested with simulated workers |
 | Relational storage of results | `scripts/runs_db.py` stores scores, tokens and times | Built |
 | Continuous integration | Tests run on every push | Built |
-| Decision tables and boundary-value testing | Check which band of a code table applies | Not built |
-| Linear transformations | Convert positions between drawing grids | Not built |
-| A* search and 3D clash detection | Routing tasks | Not built; their geometry is given only as images |
-| Expected value of further checking | Decide when to review, fix or submit | Not built; fixed budgets are used |
+| Computer vision: look at a sheet, then zoom into a region | `view.py` renders images and PDF pages for the model | Built, not yet measured |
+| Checkpointing: save progress before a failure | A first version is requested at 40% of the budget | Built, not yet measured |
+
+**Left out on purpose.** Route finding, clash detection, drawing-grid transforms and code-table
+lookups are not harness tools. The model can write that code in the task container, and a built-in
+solver would serve only a few tasks, which the constraints above rule out. What the routing tasks
+lacked was a way to see their drawings.
 
 ## Model choice
 

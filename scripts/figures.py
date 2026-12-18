@@ -70,8 +70,8 @@ def architecture():
   box(0, 33, 17, 11, "Task", "Instructions,\nproject files", False)
   box(30, 33, 40, 11, "Agent loop", "Model picks an action, sees the result,\nrepeats; a third identical call is refused", False)
   box(83, 33, 17, 11, "Graded", "Files and a\nsummary", False)
-  box(4, 18.5, 40, 8.5, "Tools", "bash, read, write, edit, task's own", False)
-  box(56, 18.5, 40, 8.5, "Units tool", "Refuses mismatched dimensions", True)
+  box(4, 16.5, 40, 10.5, "Sample's tools", "bash, read, write, edit,\nand the task's own tools", False)
+  box(56, 16.5, 40, 10.5, "Added tools", "View drawings, with zoom\nConvert units, refusing mismatches", True)
   arrow((17, 38.5), (30, 38.5))
   arrow((70, 38.5), (83, 38.5), "after\nreview", (76.5, 42), "center")
   arrow((63, 44), (63, 50), "done, or 80% of budget", (64.2, 47))
@@ -81,7 +81,7 @@ def architecture():
   arrow((63, 33), (63, 27), style="<|-|>")
 
   # the budget as a timeline: what the harness does at each share of it
-  ax.text(0, 13.8, "Budget per task: 20 minutes or 3M full-price input tokens, whichever is used first",
+  ax.text(0, 13.2, "Budget per task: 20 minutes or 3M full-price input tokens, whichever is used first",
           fontsize=10.5, fontweight="bold", va="center")
   ax.plot([0, 100], [9.5, 9.5], color=BLUE, lw=5, solid_capstyle="butt")
   for x, share, text, ha in ((0, "0%", "agent is told\nthis limit", "left"),
@@ -124,7 +124,7 @@ def per_task(runs):
             loc="lower left", bbox_to_anchor=(-0.02, 1.0), ncol=2, frameon=False, handletextpad=0.2)
   lost = zeros / sum(1 - gemini[t][0] for t in order)
   heading(fig, f"The {zeros} tasks where Gemini scored zero are {lost:.0%} of all the score it lost",
-          "Score per development task, same harness, one run each, before the budget fixes. Local judge.")
+          "Score per development task, same harness, one run each, before the fixes. Local judge.")
   save(fig, "per-task-scores.png")
 
 
@@ -157,7 +157,7 @@ def score_vs_cost(runs):
   heading(fig, f"Gemini costs {gemini_cost / gemma_cost:.0f} times as much per task as Gemma and scores "
           f"{gemini_score / gemma_score:.0f} times as high",
           "Small circles: one task each. Diamonds: run averages over graded tasks. Local judge, one run each,\n"
-          "before the budget fixes.")
+          "before the fixes in section 1.")
   save(fig, "score-vs-cost.png")
 
 

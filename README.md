@@ -31,7 +31,8 @@ This table compares models, not harnesses. Every run, including the ones that fa
 3. **Deliverable check** (`deliverable_check.py`): flags empty files, placeholder text, duplicate
    files, near-empty worksheets and malformed CSV rows, including inside zip files.
 4. **Review turn:** the findings go back to the model, which fixes the files before finishing.
-5. **Unit conversion** (`units.py`): refuses conversions between mismatched dimensions.
+5. **Drawings** (`view.py`): shows the model images and PDF pages, with zoom.
+6. **Unit conversion** (`units.py`): refuses conversions between mismatched dimensions.
 
 [docs/design.md](docs/design.md) gives the reasoning behind each part.
 

@@ -66,7 +66,7 @@ Triage labels: zero 10, loop 8, low 5, ok 4, no log 1, unmeasured 1.
 
 | Cause | Tasks | What happened |
 |---|---|---|
-| Finished, scored 0 | data-hall-mep-routing, data-hall-mep-routing-offset, data-center-site-model, mv-conveyance-study, data-hall-device-takeoff, heat-rejection-life-cycle-cost, cooling-water-flush-plan, wind-diaphragm-shear, seismic-diaphragm-shear, roof-deck-design | Agent said "done" but the grader found nothing it could credit. device-takeoff: Gemma could not read the PNG drawings (no vision). The others need a deliverable check. |
+| Finished, scored 0 | data-hall-mep-routing, data-hall-mep-routing-offset, data-center-site-model, mv-conveyance-study, data-hall-device-takeoff, heat-rejection-life-cycle-cost, cooling-water-flush-plan, wind-diaphragm-shear, seismic-diaphragm-shear, roof-deck-design | Agent said "done" but the grader found nothing it could credit. device-takeoff: the harness could not show Gemma the PNG drawings. The others need a deliverable check. |
 | Repeat loop | division-26-specifications (guard fired 1152 times), solar-witness-test-package (1081), eor-review-corrections (336), foundation-strategy (52), emergency-spillway-check, backfeed-energization-reply | The guard refuses the repeat but the model asks again; it does not break the loop. |
 | No time limit | emergency-spillway-check (118 min, stopped), backfeed-energization-reply (45 min, stopped), solar-witness-test-package (4.4 h, stopped) | The kit allows 6 h per task; our harness has no budget of its own. Stopped by hand. |
 | Not graded | pre-application-capacity-response (image build failed), landscape-sheet-revision, permission-to-operate-memo (local grader failed) | Not our harness. |
@@ -193,7 +193,7 @@ Four tasks at a time (`--trials 4`). Judge: gemma-4-26b-judge.
   reply, so one turn with 172 copies ended a task that had scored 0.19 (7881137); gpt-oss empty
   replies ended a run after 3 tries (52a57aa).
 
-## After run 9: budget fixes (not yet measured)
+## After run 9: fixes (not yet measured)
 
 | Problem seen in run 9 | Change |
 |---|---|
@@ -201,3 +201,7 @@ Four tasks at a time (`--trials 4`). Judge: gemma-4-26b-judge.
 | Cached tokens counted at full weight | Count them as a tenth |
 | Nothing saved when the budget ran out | Ask for a first version at 40% of the budget if no file exists |
 | "0 findings" when no deliverable existed | Report the missing deliverable |
+| Key drawings exist only as images in three of the nine zero-score tasks, and the harness could not show one to the model | `view_image` tool for images and PDF pages, with zoom |
+
+Checked with one direct request each: Gemini 4 Neon reads a labelled test drawing sent this way; Gemma 4
+26B refused it as grayscale, so Gemma runs fall back to text.

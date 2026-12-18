@@ -37,7 +37,7 @@ sizing task the agent had solved the whole optimization in `/tmp` and ran out be
 On a heat-rejection task it used 3M tokens in under 8 minutes of reading. Easier tasks are also
 likelier to finish early, so the table shows an association, not the full effect of the budget.
 
-**Three mistakes of ours.**
+**Four mistakes of ours.**
 
 - The agent was told the kit's 6-hour limit, not our 20 minutes, in its instructions and after every
   tool call. It had no reason to save early.
@@ -46,7 +46,10 @@ likelier to finish early, so the table shows an association, not the full effect
 - The deliverable check looks for defects in files that exist. When no file existed it reported
   "0 findings", which is the wrong message at the worst moment.
 
-All three are now fixed, and the agent is asked for a first saved version at 40% of its budget.
+- The harness could not show the model an image. Three of the nine zeros give key content only as
+  drawings, so Gemini spent its budget decoding pixels with code, though it can read drawings.
+
+All four are now fixed, and the agent is asked for a first saved version at 40% of its budget.
 `[PENDING: measured effect. The scores in this draft predate these fixes.]`
 
 We tuned the budget on Gemma, where it cut tokens by 72% with no measurable loss. It did not
@@ -56,13 +59,14 @@ transfer to a model that reads more before it writes.
 
 ![Architecture: the agent loop, the deliverable check and review turn that inspect its files, and a budget timeline with actions at 40, 80 and 100 percent](figures/architecture.png)
 
-*Figure 1. The current harness, including the budget fixes from section 1.*
+*Figure 1. The current harness, including the fixes from section 1.*
 
 - **Deliverable check.** Plain code opens every file the agent wrote and flags empty files,
   placeholder text, duplicates, near-empty worksheets and malformed CSV rows, including inside zip
   files.
 - **Review turn.** Before finishing, or at 80% of the budget, the agent gets those findings and
   must re-read the requirements and fix the files.
+- **Drawings.** The model can look at an image or a PDF page and zoom into a region.
 - **Units tool.** Each unit is a vector over length, mass, time, temperature and current. A
   conversion is refused unless the vectors match.
 - **Guards.** 20 minutes and 3M full-price input tokens per task (a cached token counts as a
@@ -70,7 +74,7 @@ transfer to a model that reads more before it writes.
   repeated refusals end the run.
 - **Provider repairs.** Tool calls returned as plain text are recovered and empty replies retried.
 
-Nothing in the harness detects or special-cases a task. It has 87 unit tests.
+Nothing in the harness detects or special-cases a task. It has 107 unit tests.
 
 ## 3. Engineering reasoning: one task, start to finish
 
@@ -144,7 +148,6 @@ times as much per task and scores about 9 times as high.*
 
 - One run per configuration. On repeated runs a single task moved by more than 0.1.
 - The local judge failed on one Gemma task, which we report as ungraded rather than zero.
-- Three tasks give key content only as drawings, and the agent spent its budget decoding them.
 - The harness was developed with an AI coding assistant.
 
 ## 7. Reproducing

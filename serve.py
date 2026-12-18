@@ -29,6 +29,7 @@ for Claude, GLM, GPT-6 and DeepSeek-V4, `high` for other models).
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import posixpath
@@ -43,6 +44,7 @@ import deliverable_check
 import openai
 import taskbridge
 import units
+import view
 
 MODEL = os.environ.get("MODEL_NAME", "")
 # The model's highest reasoning level: max for Claude, GLM, GPT-6 and
@@ -69,6 +71,9 @@ DIRECT_MCP_CHARS = 40_000
 # functions one request may offer (OpenAI's limit), the built-in four included
 MAX_TOOLS = 128
 KEEP_RECENT_RESULTS = 12
+MAX_IMAGES = 12  # past this many images in the conversation, all but KEEP_IMAGES are dropped
+KEEP_IMAGES = 6
+IMAGE_TOKENS = 1500  # rough size of one image in the prompt
 FINISH_MARGIN_SEC = 180
 RETRY_WAITS = (5, 15, 30, 60, 120)
 # How endpoints word an error saying the conversation no longer fits (xAI's:
@@ -139,6 +144,7 @@ starts in {workdir}), read_file, write_file and edit_file. The container has no 
 How to work:
 - Read the whole task, then look at the files you were given before choosing an approach.
 - Read PDFs with read_file: it returns their text. grep and cat cannot read PDFs.
+- Look at drawings, scans and photos with view_image; their text alone misses the geometry. Zoom with region.
 - Convert units with the units tool; it refuses mismatched dimensions.
 - Work in small, verified steps. Compute numbers with code rather than by hand, and check units.
 - When the task says how the result is checked (a time limit, a format, a test), check it that way yourself.
@@ -267,6 +273,22 @@ TOOLS = [
         replace_all={"type": "boolean"},
     ),
     tool(
+        "view_image",
+        "Look at an image file, or at one page of a PDF as an image. Large"
+        " sheets are shrunk: pass region to zoom into part of one.",
+        ["path"],
+        path={"type": "string"},
+        page={"type": "integer", "description": "PDF page, from 1 (default 1)."},
+        region={
+            "type": "array",
+            "items": {"type": "number"},
+            "description": (
+                "[left, top, right, bottom] as fractions of the sheet, e.g."
+                " [0.5, 0, 1, 0.5] for the top right quarter."
+            ),
+        },
+    ),
+    tool(
         "units",
         "Convert a value between units, e.g. 1 kip to kN or 20 degC to K. Refuses"
         " units of different dimensions. Write compound units with * and /"
@@ -391,7 +413,9 @@ def leaked_call(text: str) -> tuple[str, str] | None:
   if not name:
     fits = [t["function"]["name"] for t in TOOLS
             if set(t["function"]["parameters"]["required"]) <= args.keys()
-            <= t["function"]["parameters"]["properties"].keys()]
+            <= t["function"]["parameters"]["properties"].keys()
+            # takes a lone path like read_file; gpt-oss, which leaks calls, has no vision
+            and t["function"]["name"] != "view_image"]
     if len(fits) != 1:
       return None
     name = fits[0]
@@ -581,7 +605,15 @@ def response_input(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
           "output": m["content"],
       })
     elif m["role"] != "assistant":
-      items.append({"role": m["role"], "content": m["content"]})
+      content = m["content"]
+      if isinstance(content, list):  # images, from view_image
+        content = [
+            {"type": "input_image", "image_url": p["image_url"]["url"]}
+            if p["type"] == "image_url"
+            else {"type": "input_text", "text": p["text"]}
+            for p in content
+        ]
+      items.append({"role": m["role"], "content": content})
     elif "output_items" in m:
       calls = iter(m.get("tool_calls") or [])
       for item in m["output_items"]:
@@ -893,6 +925,8 @@ class Agent:
     self.finish_margin = FINISH_MARGIN_SEC
     self.last_call, self.repeats, self.guarded = None, 0, 0  # for the repeat guard
     self.spent = 0  # prompt tokens at full price, for BUDGET_TOKENS
+    self.vision = True  # until the endpoint refuses an image
+    self.images: list[dict[str, Any]] = []  # content parts view_image made this turn
     self.drafted = False  # whether the check for a saved first version was made
     self.checked = False  # whether the review turn (CHECK_PROMPT) was given
 
@@ -1026,8 +1060,29 @@ class Agent:
       budget_left = max(0, BUDGET_SEC - (time.monotonic() - start))
       left = budget_left if left is None else min(left, budget_left)
       self.messages[-1]["content"] += f"\n[{int(left // 60)} minutes left]"
+      if self.images:
+        # after all the turn's tool results: not every endpoint takes images inside one
+        self.messages.append({"role": "user", "content": self.images})
+        self.images = []
+        if self.image_count() > MAX_IMAGES:
+          self.drop_images(KEEP_IMAGES)
       if self.prompt_tokens > self.compact_at():
         await self.compact()
+
+  def image_count(self) -> int:
+    """Returns how many images the conversation holds."""
+    return sum(p["type"] == "image_url" for m in self.messages if isinstance(m.get("content"), list)
+               for p in m["content"])
+
+  def drop_images(self, keep: int) -> None:
+    """Replaces all but the newest `keep` images with a note."""
+    extra = self.image_count() - keep
+    for m in self.messages:
+      if isinstance(m.get("content"), list):
+        for i, p in enumerate(m["content"]):
+          if p["type"] == "image_url" and extra > 0:
+            m["content"][i] = {"type": "text", "text": "[image removed to save context; view it again if needed]"}
+            extra -= 1
 
   async def request_draft(self) -> None:
     """Once, part-way through the budget: asks for a first version if none is saved."""
@@ -1285,6 +1340,11 @@ class Agent:
           or (not measured and self.output_limit() < sent)
           or self.cut_unread()
       )
+    if self.vision and self.image_count() and re.search(r"image|vision|multimodal", error, re.I):
+      self.vision = False
+      self.drop_images(0)
+      await self.session.log(f"images: refused by the model, removed ({error[:200]})")
+      return True
     return (
         self.use_responses(error)
         or self.use_max_tokens(error)
@@ -1436,19 +1496,20 @@ class Agent:
   def estimate_prompt_tokens(self) -> int:
     """Estimates prompt token count at four JSON characters per token.
 
+    Counts an image as IMAGE_TOKENS: its base64 text is far longer.
     Skips `output_items`, which repeat a Responses API turn's text and calls
     plus encrypted reasoning whose length does not track its token count.
 
     Returns:
       Estimated number of tokens in `self.messages`.
     """
-    return (
-        sum(
-            len(json.dumps({k: v for k, v in m.items() if k != "output_items"}))
-            for m in self.messages
-        )
-        // 4
-    )
+    size = 0
+    for m in self.messages:
+      m = {k: v for k, v in m.items() if k != "output_items"}
+      if isinstance(m.get("content"), list):
+        m["content"] = [p for p in m["content"] if p["type"] != "image_url"]
+      size += len(json.dumps(m))
+    return size // 4 + IMAGE_TOKENS * self.image_count()
 
   async def stream(
       self,
@@ -1668,6 +1729,7 @@ class Agent:
           "read_file": self.read_file,
           "write_file": self.write_file,
           "edit_file": self.edit_file,
+          "view_image": self.view_image,
           "units": self.units,
       }.get(name)
       return (
@@ -1746,10 +1808,23 @@ class Agent:
       return await self.pdf_text(path, len(data))
     if b"\0" in data[:8192]:
       return (
-          f"{path} is a binary file ({len(data)} bytes); inspect it with bash"
-          " (python3, unzip -l, ...)"
+          f"{path} is a binary file ({len(data)} bytes); look at an image with"
+          " view_image, inspect anything else with bash (python3, unzip -l, ...)"
       )
     return data.decode("utf-8", "replace") or "(empty file)"
+
+  async def view_image(self, path: str, page: int = 1, region: list[float] | None = None) -> str:
+    """Queues an image or PDF page for the model; run() adds it after the tool results."""
+    if not self.vision:
+      return "error: this model cannot read images; extract what you need with code"
+    # rendering a large sheet takes a second or more, so it runs outside the event loop
+    data, note = await asyncio.to_thread(view.render, await self.session.read_file(self.path(path)), page, region)
+    kind = "png" if data.startswith(b"\x89PNG") else "jpeg"
+    self.images += [
+        {"type": "text", "text": f"{path} ({note})"},
+        {"type": "image_url", "image_url": {"url": f"data:image/{kind};base64,{base64.b64encode(data).decode()}"}},
+    ]
+    return f"{path}: {note}. The image follows."
 
   async def units(self, value: float, from_unit: str, to_unit: str) -> str:
     """Converts `value` with units.py, to 6 significant figures."""
@@ -1770,7 +1845,7 @@ class Agent:
     if code != "exit code 0" or text.strip() in ("", "(no output)"):
       return (
           f"{path} is a PDF ({size} bytes) with no extractable text (scanned,"
-          " or no PDF tool in the container); inspect it with bash (python3)"
+          " or no PDF tool in the container); look at its pages with view_image"
       )
     return f"[text extracted from PDF {path}; pages separated by form feeds]\n{text}"
 
