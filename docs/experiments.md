@@ -198,6 +198,7 @@ Four tasks at a time (`--trials 4`). Judge: gemma-4-26b-judge.
 | Problem seen in run 9 | Change |
 |---|---|
 | The agent was told it had 6 hours while the harness stopped it at 20 minutes | Show the harness's own limit |
+| Five of the nine zeros ran out of time, not tokens | Raise the time limit from 20 to 45 minutes |
 | Cached tokens counted at full weight | Count them as a tenth |
 | Nothing saved when the budget ran out | Ask for a first version at 40% of the budget if no file exists |
 | "0 findings" when no deliverable existed | Report the missing deliverable |

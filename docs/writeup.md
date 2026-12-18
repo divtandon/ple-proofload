@@ -39,7 +39,7 @@ likelier to finish early, so the table shows an association, not the full effect
 
 **Four mistakes of ours.**
 
-- The agent was told the kit's 6-hour limit, not our 20 minutes, in its instructions and after every
+- The agent was told the kit's 6-hour limit, not our own 20 minutes, in its instructions and after every
   tool call. It had no reason to save early.
 - The budget counts cached tokens at full weight, although they cost a twentieth of the price. More
   than half of Gemini's input was cached, so the limit arrived well before the money was spent.
@@ -69,7 +69,7 @@ transfer to a model that reads more before it writes.
 - **Drawings.** The model can look at an image or a PDF page and zoom into a region.
 - **Units tool.** Each unit is a vector over length, mass, time, temperature and current. A
   conversion is refused unless the vectors match.
-- **Guards.** 20 minutes and 3M full-price input tokens per task (a cached token counts as a
+- **Guards.** 45 minutes and 3M full-price input tokens per task (a cached token counts as a
   tenth), with a request for a first draft at 40% if nothing is saved; a third identical call is refused, and
   repeated refusals end the run.
 - **Provider repairs.** Tool calls returned as plain text are recovered and empty replies retried.

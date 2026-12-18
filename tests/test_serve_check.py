@@ -198,9 +198,9 @@ def test_cached_tokens_count_at_their_price(monkeypatch):
 
 def test_agent_is_told_the_budget_not_the_kits_time():
   _, messages, _ = run(6 * 3600, [{"command": "ls"}, "Done", "Checked"])
-  assert "about 20 minutes in total" in messages[0]["content"]
+  assert "about 45 minutes in total" in messages[0]["content"]
   [result] = [m for m in messages if m["role"] == "tool"]
-  assert result["content"].endswith(("[19 minutes left]", "[20 minutes left]"))
+  assert result["content"].endswith(("[44 minutes left]", "[45 minutes left]"))
 
 
 def test_draft_is_requested_once_when_nothing_is_saved(monkeypatch):

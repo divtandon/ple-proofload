@@ -25,7 +25,7 @@ This table compares models, not harnesses. Every run, including the ones that fa
 ## How it works
 
 1. **Agent loop** (`serve.py`): reads the task, calls tools, keeps its context within limits.
-2. **Budgets and loop guards:** 20 minutes and 3M full-price input tokens per task, with an
+2. **Budgets and loop guards:** 45 minutes and 3M full-price input tokens per task, with an
    early request to save a first version; repeated identical calls
    are refused, then end the run.
 3. **Deliverable check** (`deliverable_check.py`): flags empty files, placeholder text, duplicate

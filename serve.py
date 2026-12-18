@@ -180,7 +180,7 @@ REPEAT_NOTE = ("Not run: you made this exact call twice in a row already and got
                " you have, or try a different approach.")
 CHECK_MIN_SEC = 300  # skip the review when less time than this is left
 # the kit allows hours per task; past these the score rarely rises but cost does
-BUDGET_SEC = int(os.environ.get("BUDGET_SEC", "1200"))
+BUDGET_SEC = int(os.environ.get("BUDGET_SEC", "2700"))
 BUDGET_TOKENS = int(os.environ.get("BUDGET_TOKENS", "3000000"))  # prompt tokens at full price, summed over calls
 CACHED_WEIGHT = 0.1  # a cached token costs a tenth or less of a new one
 DRAFT_AT = 0.4  # share of the budget after which an unsaved deliverable is asked for

@@ -28,7 +28,7 @@ harness checks the files itself instead of trusting the report.
 - **Reading:** `read_file` returns the text of PDFs. `view_image` shows the model an image or a PDF
   page and can zoom into a region. Older images are dropped to save context, and a model without
   vision continues on text alone.
-- **Budgets:** 20 minutes and 3M full-price input tokens per task; a cached token counts as a
+- **Budgets:** 45 minutes and 3M full-price input tokens per task; a cached token counts as a
   tenth. The agent sees this time limit, not the kit's. At 40% it is asked to save a first version
   if nothing is saved; at 80% the review turn runs early, so there is time to act on it.
 - **Loop guard:** a third identical call in a row is refused; after 10 turns with refusals the run

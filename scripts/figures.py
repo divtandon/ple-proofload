@@ -81,7 +81,7 @@ def architecture():
   arrow((63, 33), (63, 27), style="<|-|>")
 
   # the budget as a timeline: what the harness does at each share of it
-  ax.text(0, 13.2, "Budget per task: 20 minutes or 3M full-price input tokens, whichever is used first",
+  ax.text(0, 13.2, "Budget per task: 45 minutes or 3M full-price input tokens, whichever is used first",
           fontsize=10.5, fontweight="bold", va="center")
   ax.plot([0, 100], [9.5, 9.5], color=BLUE, lw=5, solid_capstyle="butt")
   for x, share, text, ha in ((0, "0%", "agent is told\nthis limit", "left"),
