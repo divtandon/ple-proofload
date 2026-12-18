@@ -30,7 +30,7 @@ model. Development on a 24-core laptop with 24 GB for WSL and a $300 trial credi
 
 ## Harness
 - Starts from the official `custom-openai` sample (decided 2026-12-15, docs/experiments.md runs 0-2).
-  Model: Gemma 4 26B; Gemini is refused on the trial billing account.
+  Model: Gemini 4 Neon (Gemma 4 26B until 2026-12-18; see Model choice).
 - Loop: read the task, call tools, check the deliverables exist and parse, finish.
 - Reliability: retry 429, 5xx and dropped streams with backoff; never retry an unchanged 400; stop
   before the time limit with deliverables written.
@@ -39,13 +39,14 @@ model. Development on a 24-core laptop with 24 GB for WSL and a $300 trial credi
 
 ## Model choice
 
-- **Gemini cannot be used on this account.** On 2026-12-14 every Gemini model returned 403
-  "requires an eligible paid billing account" through the kit's proxy. One call succeeded
-  before the block. Unlocking Gemini means upgrading to a paid billing account, after which use
-  beyond the trial credit is charged. We don't upgrade: the project runs on the trial credit.
+- **Gemini 4 Neon is the submitted model (2026-12-18).** On the 29 dev tasks it scores 0.521
+  against 0.055 for Gemma 4 26B with the same harness (docs/experiments.md, run 9).
+- Gemini needs a paid billing account: on the trial every Gemini model returned 403. After the
+  account was upgraded only gemini-4-neon answered; argon, hydrogen and 3.1-pro still returned 403.
+  The trial credit still pays first.
 - **What does answer on the trial:** Gemma 4 26B, gpt-oss 120B and GLM-5.2. Llama 4 Maverick
   returned 404. Trial credit covers them: $9.53 used through Dec 17, $0 paid.
-- **Gemma 4 26B is the current model:** cheap and fast, and cost counts in the Stage 2 ranking.
+- **Gemma 4 26B was the development model:** cheap and fast, used for every run up to run 8.
 - **Being tested:** gpt-oss 120B on the same 8 tasks with the same harness code (76890c3) as the
   Gemma run v5-budget. The entry uses whichever wins on score and cost; results go in
   experiments.md.

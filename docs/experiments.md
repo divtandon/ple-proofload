@@ -131,3 +131,56 @@ Inspected only our own output files and each task's instructions (no grader file
 - Fix (506e584): recognize such text and run it as the tool call; without a name, use the only
   tool whose parameters fit the arguments. Generic, tested, and logged when it fires. After the
   fix gpt-oss passes the kit check's smoke and MCP stages.
+
+## Run 9: all 29 dev tasks, Gemini 4 Neon vs Gemma 4 26B (2026-12-17/18)
+
+Same harness for both (commit 2974977): time and token budget, review turn with deliverable
+findings, units tool, repeat-stop counted per turn, empty replies retried up to 8 times.
+Four tasks at a time (`--trials 4`). Judge: gemma-4-26b-judge.
+
+| Task | Gemini 4 Neon | Gemma 4 26B |
+|---|---|---|
+| backfeed-energization-reply | 0.951 | 0.131 |
+| cooling-water-flush-plan | 0.000 | 0.000 |
+| data-center-site-model | 1.000 | 0.000 |
+| data-hall-device-takeoff | 0.000 | 0.000 |
+| data-hall-mep-routing | 0.000 | 0.000 |
+| data-hall-mep-routing-offset | 0.000 | 0.000 |
+| division-26-specifications | 0.000 | 0.000 |
+| emergency-spillway-check | 0.730 | 0.162 |
+| engineers-estimate-check | 0.565 | 0.000 |
+| eor-review-corrections | 0.200 | 0.000 |
+| fill-compaction-acceptance | 1.000 | 0.000 |
+| fire-solve-convergence | 1.000 | 0.101 |
+| fire-test-validation-memo | 0.962 | 0.188 |
+| footing-settlement-verification | 1.000 | 0.194 |
+| foundation-strategy | 0.000 | 0.000 |
+| frame-extension-method | 0.387 | 0.200 |
+| heat-rejection-life-cycle-cost | 0.000 | 0.000 |
+| landscape-sheet-revision | 1.000 | not graded |
+| les-mesh-resolution | 1.000 | 0.110 |
+| lv-cable-sizing | 0.000 | 0.000 |
+| mv-conveyance-study | 0.136 | 0.000 |
+| permission-to-operate-memo | 0.841 | 0.341 |
+| pre-application-capacity-response | 1.000 | 0.000 |
+| roof-deck-design | 0.143 | 0.000 |
+| seismic-diaphragm-shear | 0.235 | 0.000 |
+| shoring-design-verification | 1.000 | 0.066 |
+| solar-supplemental-review | 1.000 | 0.052 |
+| solar-witness-test-package | 0.955 | 0.000 |
+| wind-diaphragm-shear | 0.000 | 0.000 |
+| **Mean** | **0.521** | **0.055** (28 graded) |
+
+| Tokens (M) | Input | of which cached | Output |
+|---|---|---|---|
+| Gemini 4 Neon | 80.0 | 46.9 | 2.54 |
+| Gemma 4 26B | 42.4 | 4.2 | 0.64 |
+
+- Gemini scores 1.0 on 10 tasks; 9 tasks score 0 for both models (both routing tasks give
+  their geometry only as images).
+- Estimated Gemini cost about $145 at $3 / $0.15 cached / $15 per 1M tokens.
+- gpt-oss 120B (run v7, 8 tasks) stays near 0: on Vertex about half of its replies arrive with
+  neither text nor a tool call, and after a large document every retry comes back empty.
+- Fixes found in run 8 and applied here: the repeat stop counted every copy of a call in one
+  reply, so one turn with 172 copies ended a task that had scored 0.19 (05264ff); gpt-oss empty
+  replies ended a run after 3 tries (2974977).
