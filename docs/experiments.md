@@ -12,6 +12,7 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
 | 5 | 2026-12-16 | v3: + `read_file <path>` typed in bash runs the real tool | gemma-4-26b | 3 | 0.009 (–, 0.000, 0.026) | 3.35M | 55.8k | Memo task looped (same grep 574 times) and scored 0 |
 | 6 | 2026-12-16 | v4: + repeat guard (3rd identical call in a row not run) | gemma-4-26b | 3 | 0.089 (–, 0.202, 0.065) | 5.40M | 32.4k | Clean run: no loops, review turn on all 3, PDFs read on 2 tasks |
 | 7 | 2026-12-17 | v4 (af3e3e8), full dev set | gemma-4-26b | 29 | 0.056 (25 measured) | 70.86M | 1.36M | Baseline. About $10.76 at the assumed price; 13.4 h wall time |
+| 8 | 2026-12-17 | v5 (76890c3): + 20 min / 3M-token budget, loop stop | gemma-4-26b | 8 | 0.080 | 13.17M | 155.6k | Same 8 tasks as run 7: score 0.086 -> 0.080 (noise), tokens -72%, time 550 -> 148 min |
 
 ## Observations
 
@@ -97,3 +98,23 @@ Inspected only our own output files and each task's instructions (no grader file
   lists files written during the task and flags empty files, placeholder text, identical copies,
   near-empty tables and CSV rows that don't match their header. The findings go into the review
   prompt. It's generic (no task names) and passes the 2-task gate (4 tasks).
+
+## Budget test (run 8 vs the same 8 tasks in run 7)
+
+| | Run 7 (no budget) | Run 8 (budget) |
+|---|---|---|
+| Mean score | 0.086 | 0.080 |
+| Input tokens | 47.0M | 13.2M (-72%) |
+| Time | 550 min | 148 min (-73%) |
+| Estimated cost | ~$7 | ~$1.95 |
+
+- The score held within noise while cost fell by almost three quarters: a better point on the
+  score-vs-cost frontier.
+- emergency-spillway-check went 0 -> 0.216: stopping on time made the agent hand in its summary
+  and files instead of looping until killed.
+- solar-witness-test-package went 0.284 -> 0: in run 7 it scored only after 4.4 hours. The
+  budget costs this task; at 20 minutes it does not finish.
+- 4 tasks ended at the budget with no review turn ("no review"): the budget path skips it.
+  The review is where the deliverable check (fd1bd13) runs, so a budget stop should leave time
+  for it. Next fix.
+
