@@ -176,6 +176,7 @@ CHECK_MIN_SEC = 300  # skip the review when less time than this is left
 BUDGET_SEC = int(os.environ.get("BUDGET_SEC", "1200"))
 BUDGET_TOKENS = int(os.environ.get("BUDGET_TOKENS", "3000000"))  # prompt tokens, summed over calls
 GUARD_STOP = 10  # repeats refused by the guard before the run is ended
+EMPTY_STOP = 8  # gpt-oss on Vertex drops its tool call in about half of replies
 # run by the harness before the review turn: the model says "verified" without opening its files
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "deliverable_check.py")) as f:
   DELIVERABLE_CHECK = f.read()
@@ -974,7 +975,7 @@ class Agent:
         ):
           await self.review()
           continue
-        if visible(reply.text) or nudges >= 2:
+        if visible(reply.text) or nudges >= EMPTY_STOP - 1:
           return text or self.session.final_message
         nudges += 1  # only consecutive empty turns end the run
         self.messages.append({

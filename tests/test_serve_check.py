@@ -166,3 +166,19 @@ def test_a_burst_of_identical_calls_in_one_reply_is_one_refusal():
 
   agent.connect_mcp, agent.complete, agent.bash = no_mcp, complete, bash
   assert asyncio.run(agent.run()) == "Checked. memo.md"
+
+
+def test_empty_replies_are_retried_until_the_model_acts():
+  # gpt-oss on Vertex returns an empty reply about half the time
+  agent = serve.Agent(FakeSession(3600))
+  empty = [""] * (serve.EMPTY_STOP - 1)
+  answers = iter(empty + ["Wrote memo.md", "Checked. memo.md"])
+
+  async def complete(**_):
+    r = serve.Reply(); r.text, r.finish = next(answers), "stop"; return r
+
+  async def no_mcp():
+    return ""
+
+  agent.connect_mcp, agent.complete = no_mcp, complete
+  assert asyncio.run(agent.run()) == "Checked. memo.md"
