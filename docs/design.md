@@ -1,78 +1,69 @@
 # Design
 
-Status: approved, 2026-12-14.
+## Goal
 
-## Intent
-An agent harness for Physical-Engineering's Last Exam that scores well for its cost, plus a small
-distributed job runner for the 29-task development runs. Also a learning project: the author must be
-able to explain every part.
-
-## Goals
-- A valid submission by 2027-01-04: harness, dev artifacts, writeup.
-- On the Stage 2 score-vs-cost frontier (at least 0.138 mean score).
-- Every added feature measured: score and cost, before and after.
-
-## Non-goals and anti-goals
-- No multi-agent system: more model calls cost more.
-- No code that detects or special-cases a task.
-- No paid spending. No runner work that delays the submission.
+An agent harness that produces engineering deliverables a reviewer can accept, at a reasonable
+cost per task. Language models often report work as finished and verified when it is not, so the
+harness checks the files itself instead of trusting the report.
 
 ## Constraints
-2 CPUs, 4 GB and 6 hours per task; no network except the model. Model key covers only the declared
-model. Development on a 24-core laptop with 24 GB for WSL and a $300 trial credit.
 
-## Approaches
+- Each task runs with 2 CPUs, 4 GB of memory and a 6-hour limit.
+- No network access except to the declared model.
+- No code that detects or special-cases a task.
+- A feature is added only when at least 2 tasks show the failure it addresses.
+
+## Approaches considered
+
 | Option | Trade-off |
 |---|---|
-| A. Algorithm tools and reliability | Lowest risk, helps score; no distributed systems |
-| **B. A plus a distributed job runner (chosen)** | Adds distributed systems; 3-4 more days, some credit |
-| C. Distributed multi-agent harness | Higher cost per task, hurts ranking |
+| **Single agent with verification tools (chosen)** | One model conversation per task; checks are cheap, deterministic code |
+| Multi-agent system | More model calls and a higher cost per task |
+| Prompt changes only | Cheapest, but prompt lines alone did not change behavior (experiments, run 4) |
 
 ## Harness
-- Starts from the official `custom-openai` sample (decided 2026-12-15, docs/experiments.md runs 0-2).
-  Model: Gemini 4 Neon (Gemma 4 26B until 2026-12-18; see Model choice).
-- Loop: read the task, call tools, check the deliverables exist and parse, finish.
-- Reliability: retry 429, 5xx and dropped streams with backoff; never retry an unchanged 400; stop
-  before the time limit with deliverables written.
-- Tools, added only if the baseline failures call for them: document reading, unit conversion,
-  A* routing, clash detection, self-check.
+
+- **Base:** the official `custom-openai` sample, chosen for its tool-server support, history
+  compaction and retries.
+- **Reading:** `read_file` returns the text of PDFs.
+- **Budgets:** 20 minutes and 3M input tokens per task. At 80% the review turn runs early, so
+  there is time to act on it.
+- **Loop guard:** a third identical call in a row is refused; after 10 turns with refusals the run
+  ends with a summary.
+- **Deliverable check and review turn:** see the README.
+- **Provider quirks:** tool calls returned as plain text are recovered, and empty replies are
+  retried.
+
+## Concepts behind the verification
+
+| Concept | Application | Status |
+|---|---|---|
+| Dimensional analysis: units as vectors, a conversion is valid only when the vectors match | `units.py` refuses mismatched units | Built |
+| Software testing: check the output, not the claim | `deliverable_check.py` and the review turn | Built |
+| Leases and heartbeats from distributed systems | `runner/` reassigns a job when its worker goes silent | Built, tested with simulated workers |
+| Relational storage of results | `scripts/runs_db.py` stores scores, tokens and times | Built |
+| Continuous integration | Tests run on every push | Built |
+| Decision tables and boundary-value testing | Check which band of a code table applies | Not built |
+| Linear transformations | Convert positions between drawing grids | Not built |
+| A* search and 3D clash detection | Routing tasks | Not built; their geometry is given only as images |
+| Expected value of further checking | Decide when to review, fix or submit | Not built; fixed budgets are used |
 
 ## Model choice
 
-- **Gemini 4 Neon is the submitted model (2026-12-18).** On the 29 dev tasks it scores 0.521
-  against 0.055 for Gemma 4 26B with the same harness (docs/experiments.md, run 9).
-- Gemini needs a paid billing account: on the trial every Gemini model returned 403. After the
-  account was upgraded only gemini-4-neon answered; argon, hydrogen and 3.1-pro still returned 403.
-  The trial credit still pays first.
-- **What does answer on the trial:** Gemma 4 26B, gpt-oss 120B and GLM-5.2. Llama 4 Maverick
-  returned 404. Trial credit covers them: $9.53 used through Dec 17, $0 paid.
-- **Gemma 4 26B was the development model:** cheap and fast, used for every run up to run 8.
-- **Being tested:** gpt-oss 120B on the same 8 tasks with the same harness code (76890c3) as the
-  Gemma run v5-budget. The entry uses whichever wins on score and cost; results go in
-  experiments.md.
+- **Gemini 4 Neon is the submitted model.** With the same harness it scored 0.521 on the 29
+  development tasks against 0.055 for Gemma 4 26B (experiments, run 9).
+- **Gemma 4 26B** was used for development because it is cheap.
+- **gpt-oss 120B** was tested on 8 tasks. Most runs ended early because replies arrived empty.
+- Gemini requires a paid Google Cloud billing account. The other Gemini 4 models became
+  available after run 9 and have not been evaluated.
 
-## Verification ideas (each kept only if it improves score or cost)
-| Idea | Source | Targets |
-|---|---|---|
-| Write a code table as a decision table; test the edges of each band | decision tables, boundary values | Wrong code clause |
-| Dimension vectors: a formula is valid only if both sides match | nullspace | Unit errors |
-| Coordinate transforms between drawing grids | linear transformations | Misread callouts |
-| Belief that a deliverable is correct, updated by each check | exact inference | Stopping early or late |
-| Check, fix or submit by expected value per cost | MDPs, final (expectimax) | Score vs cost |
-| A* routing, 3D clash detection | graph search, linear algebra | Routing tasks |
-| SQLite store of runs and failures | relational databases | Failure analysis |
-| CI on every push | continuous integration | Reproducibility |
+## Evaluation job runner
 
-## Job runner (not part of the submitted agent's logic)
-- Coordinator: SQLite queue of task IDs, pinned to one harness commit and model.
-- Workers pull a job over HTTP, run `eval/run.py --tasks <id>`, send heartbeats, return the run folder.
-- A missed heartbeat puts the job back; a result is accepted once, from the worker holding the lease.
-- State survives a coordinator restart. Failure tests use fake workers and cost nothing.
-- Second worker is a cloud VM reached over an SSH tunnel; no ports opened on the laptop.
-- Unchecked: the trial's VM quota. If too small, the runner runs on local workers only.
+Development tooling, not part of the submitted agent.
 
-## Who writes what
-The author writes unit conversion, A* routing and the job reassignment logic, with review.
-
-## Decided later
-Exact tools, judge and second model (from what the trial and free tiers allow).
+- The coordinator keeps a SQLite queue of task IDs and serves it over HTTP.
+- A worker leases a job, runs it, sends heartbeats and reports the result.
+- A missed heartbeat returns the job to the queue. A result is accepted once, and only from the
+  worker holding the lease.
+- The queue survives a coordinator restart.
+- It has not been used for a full evaluation; those ran through the kit's own parallel option.

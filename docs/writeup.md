@@ -52,7 +52,7 @@ triage).]
 
 The harness starts from Google's `custom-openai` sample (Apache 2.0), kept unchanged in its first
 commit so every change of ours is visible in history. Our additions are small and each one is
-tested: 77 unit tests, run in CI on every push.
+tested: 79 unit tests, run in CI on every push.
 
 ## 4. Evidence
 
@@ -75,9 +75,8 @@ that frontier.
 
 ## 5. Model choice
 
-We tested the models our account can reach on the same 8 tasks with the same code: Gemma 4 26B
-and gpt-oss 120B. Gemini returns "requires an eligible paid billing account" on the trial account.
-[FINAL: comparison table and the pick.]
+With the same harness, Gemini 4 Neon scored 0.521 on the 29 dev tasks and Gemma 4 26B scored
+0.055. That gap is the model's, not the harness's. The entry uses Gemini 4 Neon.
 
 gpt-oss first scored nothing at all. Driving the harness's own request code against the model
 showed why: on this endpoint gpt-oss sometimes writes a tool call as raw text

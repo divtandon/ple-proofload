@@ -25,11 +25,11 @@ ended with `rpc error: code = Unavailable`, and afterwards `docker` commands ret
 **Memory.** WSL defaults to half of RAM. The largest dev task needs about 16.25 GB, so
 `%UserProfile%\.wslconfig` sets `memory=24GB`.
 
-## Google Cloud free trial
+## Google Cloud and the local judge
 
 - Gemini models on the trial returned `403 Access requires an eligible paid billing account` in
-  on-and-off windows; retries did not help during a blocked window. Gemini 4 Hydrogen, Carbon and
-  Argon were always refused.
+  on-and-off windows. Upgrading to a paid billing account fixed it, but access stayed intermittent
+  for part of an hour; wait for several successful calls in a row before starting a run.
 - Gemma 4 26B, gpt-oss 120B and GLM 5.2 answered reliably. Llama 4 Maverick returned 404 in the
   configured region.
 - The kit's default judge is Claude Opus 5.5, which the trial does not serve; local runs use

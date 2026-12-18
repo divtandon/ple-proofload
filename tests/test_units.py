@@ -69,7 +69,7 @@ def test_degree_inside_compound_is_a_size():
     assert units.convert(1, "W/m*degC", "W/m*K") == approx(1)
 
 
-# --- dimension checks (the dimensional-analysis idea: both sides must have the same vector) ---
+# --- dimension checks (dimensional analysis: both sides must have the same vector) ---
 
 def test_same_dimension():
     assert units.same_dimension("kN*m", "J")

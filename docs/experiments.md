@@ -31,7 +31,7 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
 - Run 1: on the landscape task custom-openai finished in 139 s (44 shell calls, 3 failed), but
   the local Gemma judge returned no criteria three times and again on `--regrade`. The score is
   unknown, not zero.
-- Decision for Dec 17: base on `custom-openai` (MCP support, history compaction, retries,
+- Decision: base on `custom-openai` (MCP support, history compaction, retries,
   finish margin) and borrow plan-verify's check-before-finish step as the first self-check.
 - Run 3 vs run 1 (same 3 tasks, one run each, so noisy): memo 0.135 -> 0.212, office task
   0.026 -> 0.130. Input tokens nearly doubled (2.26M -> 4.20M; about $0.59 at the assumed price).
@@ -57,8 +57,8 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
   `read_file` on 2 tasks (6 reads), no harness errors. The repeat guard never triggered, so this
   run does not test it; the unit test does. Memo 0.202 is within the 0.21-0.34 seen in runs 3-4.
   Input tokens were the highest yet (5.40M, about $0.73), mostly the office task.
-- Across runs 3-6 the harness is stable but noisy. Next: run each version twice, and use the
-  full 29-task baseline (Dec 18-20) rather than these 3 tasks to judge changes.
+- Across runs 3-6 the harness is stable but noisy. Next: use the
+  full 29-task baseline rather than these 3 tasks to judge changes.
 
 ## Baseline failures (run 7, 29 tasks)
 
@@ -76,7 +76,6 @@ Triage labels: zero 10, loop 8, low 5, ok 4, no log 1, unmeasured 1.
 - Next, in order: (1) a time and token budget per task, (2) end the run when the guard fires
   repeatedly, (3) check the deliverable exists before finishing. Each is gated on this run's
   evidence (at least 2 tasks).
-
 
 ## Why "finished" tasks score 0 (run 7)
 
@@ -118,8 +117,7 @@ Inspected only our own output files and each task's instructions (no grader file
   The review is where the deliverable check (fd1bd13) runs, so a budget stop should leave time
   for it. Next fix.
 
-
-## gpt-oss 120B: tool calls written as text (Dec 17)
+## gpt-oss 120B: tool calls written as text
 
 - First gpt-oss run (76890c3): every task ended after 0-4 requests with nothing delivered.
 - Not the reasoning effort: the harness already sends `high` to gpt-oss (Vertex accepts
@@ -179,8 +177,15 @@ Four tasks at a time (`--trials 4`). Judge: gemma-4-26b-judge.
 - Gemini scores 1.0 on 9 tasks; 9 tasks score 0 for both models (both routing tasks give
   their geometry only as images).
 - Estimated Gemini cost about $145 at $3 / $0.15 cached / $15 per 1M tokens.
-- gpt-oss 120B (run v7, 8 tasks) stays near 0: on Vertex about half of its replies arrive with
-  neither text nor a tool call, and after a large document every retry comes back empty.
+- The gain is the model's: both columns use the same harness. There is no run of Gemini on the
+  unmodified sample harness, so our changes' effect on Gemini is not measured.
+- Harness activity on Gemini: the budget was reached or triggered an early review on 25 of 29
+  tasks, the deliverable check reported problems on 2, the loop guard never fired, and the units
+  tool was used on 4. On Gemma the check reported problems on 12 tasks and the guard fired on 10.
+  A larger budget may raise Gemini's score; this is untested.
+- gpt-oss 120B (8 tasks, retry fix applied) scored 0 on 7 tasks and 0.131 on one. Replies often
+  arrived with neither text nor a tool call: 4 of 5 direct requests with one task's prompt. The
+  two logs inspected both ended after 2 tool calls.
 - Fixes found in run 8 and applied here: the repeat stop counted every copy of a call in one
   reply, so one turn with 172 copies ended a task that had scored 0.19 (05264ff); gpt-oss empty
   replies ended a run after 3 tries (2974977).
