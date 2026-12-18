@@ -142,3 +142,27 @@ def test_a_call_written_as_text_is_run():
   leaked = '<|channel|>commentary<|message|>{"command": "ls -R"}'
   out, _, ran = run(3600, [leaked, "Done", "Checked. Done"])
   assert ran == ["ls -R"] and out == "Checked. Done"
+
+
+def test_a_burst_of_identical_calls_in_one_reply_is_one_refusal():
+  agent = serve.Agent(FakeSession(3600))
+  burst = serve.Reply()
+  call = {"name": "bash", "arguments": json.dumps({"command": "ls"}), "extra": {}, "function_extra": {}}
+  burst.calls = {i: {**call, "id": f"c{i}"} for i in range(3 + serve.GUARD_STOP)}
+  burst.finish = "tool_calls"
+  answers = iter([burst, "Wrote memo.md", "Checked. memo.md"])
+
+  async def complete(**_):
+    a = next(answers)
+    if isinstance(a, str):
+      r = serve.Reply(); r.text, r.finish = a, "stop"; return r
+    return a
+
+  async def no_mcp():
+    return ""
+
+  async def bash(command, timeout_sec=120):
+    return "exit code 0\nsame"
+
+  agent.connect_mcp, agent.complete, agent.bash = no_mcp, complete, bash
+  assert asyncio.run(agent.run()) == "Checked. memo.md"

@@ -986,13 +986,14 @@ class Agent:
         })
         continue
       nudges, head = 0, ""
+      refused = False  # GUARD_STOP counts turns: one reply can hold 100+ copies of a call
       for call, args in zip(reply.calls.values(), arguments):
         key = (call["name"], json.dumps(args, sort_keys=True))
         self.repeats = self.repeats + 1 if key == self.last_call else 1
         self.last_call = key
         if self.repeats >= REPEAT_LIMIT:
           result = REPEAT_NOTE
-          self.guarded += 1
+          refused = True
           await self.session.log(f"repeat guard: {call['name']} x{self.repeats}")
         else:
           result = (
@@ -1008,6 +1009,7 @@ class Agent:
         self.messages.append(
             {"role": "tool", "tool_call_id": call["id"], "content": result}
         )
+      self.guarded += refused
       if self.guarded >= GUARD_STOP:
         return await self.finish("You keep repeating the same tool call.")
       left = self.session.time_left()
