@@ -27,7 +27,7 @@ class FakeSession:
     pass
 
 
-def run(left, answers, tokens=0, lint=""):
+def run(left, answers, tokens=0, lint="", cached=0):
   agent = serve.Agent(FakeSession(left, lint))
   replies = iter(answers)
 
@@ -36,7 +36,7 @@ def run(left, answers, tokens=0, lint=""):
 
   async def complete(**_):
     reply, answer = serve.Reply(), next(replies)
-    agent.prompt_tokens = tokens
+    agent.prompt_tokens, agent.cached_tokens = tokens, cached
     if isinstance(answer, dict):  # a tool call
       reply.calls = {0: {"id": "c", "name": "bash", "arguments": json.dumps(answer),
                          "extra": {}, "function_extra": {}}}
@@ -182,3 +182,52 @@ def test_empty_replies_are_retried_until_the_model_acts():
 
   agent.connect_mcp, agent.complete = no_mcp, complete
   assert asyncio.run(agent.run()) == "Checked. memo.md"
+
+
+def drafts(messages):
+  return [m for m in messages if m["role"] == "user" and m["content"].startswith(serve.DRAFT_PROMPT)]
+
+
+def test_cached_tokens_count_at_their_price(monkeypatch):
+  monkeypatch.setattr(serve, "BUDGET_TOKENS", 2_500_000)
+  calls = [{"command": f"echo {i}"} for i in range(8)]
+  # 8 calls of 1M tokens, all cached: 0.8M at a tenth of the price, so no budget stop
+  out, _, ran = run(3600, calls + ["Done", "Checked"], tokens=1_000_000, cached=1_000_000)
+  assert out == "Checked" and len(ran) == 8
+
+
+def test_agent_is_told_the_budget_not_the_kits_time():
+  _, messages, _ = run(6 * 3600, [{"command": "ls"}, "Done", "Checked"])
+  assert "about 20 minutes in total" in messages[0]["content"]
+  [result] = [m for m in messages if m["role"] == "tool"]
+  assert result["content"].endswith(("[19 minutes left]", "[20 minutes left]"))
+
+
+def test_draft_is_requested_once_when_nothing_is_saved(monkeypatch):
+  monkeypatch.setattr(serve, "BUDGET_TOKENS", 10_000_000)
+  calls = [{"command": f"echo {i}"} for i in range(6)]
+  _, messages, _ = run(3600, calls + ["Done", "Checked"], tokens=1_000_000,
+                       lint=serve.deliverable_check.MISSING + "\n")
+  assert len(drafts(messages)) == 1
+  assert not prompts(messages[:messages.index(drafts(messages)[0])])  # before the review
+
+
+def test_no_draft_request_when_a_file_is_saved(monkeypatch):
+  monkeypatch.setattr(serve, "BUDGET_TOKENS", 10_000_000)
+  calls = [{"command": f"echo {i}"} for i in range(6)]
+  _, messages, _ = run(3600, calls + ["Done", "Checked"], tokens=1_000_000)
+  assert not drafts(messages)
+
+
+def test_usage_records_cached_tokens():
+  agent, reply = serve.Agent(FakeSession(3600)), serve.Reply()
+
+  async def usage(*_, **__):
+    pass
+
+  agent.session.usage = usage
+  reply.usage = serve.types.SimpleNamespace(
+      prompt_tokens=100, completion_tokens=5,
+      prompt_tokens_details=serve.types.SimpleNamespace(cached_tokens=80))
+  asyncio.run(agent.record(reply))
+  assert agent.cached_tokens == 80

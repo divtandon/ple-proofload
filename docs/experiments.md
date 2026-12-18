@@ -192,3 +192,12 @@ Four tasks at a time (`--trials 4`). Judge: gemma-4-26b-judge.
 - Fixes found in run 8 and applied here: the repeat stop counted every copy of a call in one
   reply, so one turn with 172 copies ended a task that had scored 0.19 (7881137); gpt-oss empty
   replies ended a run after 3 tries (52a57aa).
+
+## After run 9: budget fixes (not yet measured)
+
+| Problem seen in run 9 | Change |
+|---|---|
+| The agent was told it had 6 hours while the harness stopped it at 20 minutes | Show the harness's own limit |
+| Cached tokens counted at full weight | Count them as a tenth |
+| Nothing saved when the budget ran out | Ask for a first version at 40% of the budget if no file exists |
+| "0 findings" when no deliverable existed | Report the missing deliverable |

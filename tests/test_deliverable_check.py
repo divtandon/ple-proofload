@@ -1,4 +1,5 @@
 import io
+import os
 import sys
 import zipfile
 from pathlib import Path
@@ -70,3 +71,29 @@ def test_zip_members_are_checked(tmp_path):
 
 def test_bad_zip(tmp_path):
   assert "out.zip: not a readable zip" in findings(tmp_path, {"out.zip": b"PK\x03\x04junk"})
+
+
+def run_main(tmp_path, capsys, *names):
+  marker = tmp_path / "marker"
+  marker.write_text("")
+  os.utime(marker, (1, 1))
+  work = tmp_path / "work"
+  work.mkdir()
+  (work / "input.pdf").write_bytes(b"x")
+  os.utime(work / "input.pdf", (0, 0))  # given with the task, older than the marker
+  for n in names:
+    (work / n).write_text("W12x26, span 30 ft, checked")
+  dc.main(str(marker), [str(work)])
+  return capsys.readouterr().out.splitlines()
+
+
+def test_missing_deliverable_is_reported(tmp_path, capsys):
+  assert run_main(tmp_path, capsys) == [dc.MISSING]
+
+
+def test_hidden_files_are_not_deliverables(tmp_path, capsys):
+  assert run_main(tmp_path, capsys, ".cache") == [dc.MISSING]
+
+
+def test_saved_deliverable_is_not_missing(tmp_path, capsys):
+  assert run_main(tmp_path, capsys, "memo.md") == []

@@ -82,13 +82,20 @@ def check(files):
   return out
 
 
+MISSING = ("NO DELIVERABLE SAVED: no file has been written in the task's folders. Files in /tmp are not graded."
+           " If the task asks for files, write a complete version to the required path now.")
+
+
 def main(marker, dirs):
   since = os.path.getmtime(marker)
   paths = []
   for d in dirs:
     for root, _, names in os.walk(d):
       paths += [os.path.join(root, n) for n in names
-                if os.path.getmtime(os.path.join(root, n)) > since]
+                if not n.startswith(".") and os.path.exists(os.path.join(root, n))
+                and os.path.getmtime(os.path.join(root, n)) > since]
+  if not paths:
+    print(MISSING)
   files = {}
   for p in paths[:200]:
     try:

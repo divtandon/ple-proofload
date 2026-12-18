@@ -39,6 +39,7 @@ import time
 import types
 from typing import Any
 
+import deliverable_check
 import openai
 import taskbridge
 import units
@@ -174,7 +175,10 @@ REPEAT_NOTE = ("Not run: you made this exact call twice in a row already and got
 CHECK_MIN_SEC = 300  # skip the review when less time than this is left
 # the kit allows hours per task; past these the score rarely rises but cost does
 BUDGET_SEC = int(os.environ.get("BUDGET_SEC", "1200"))
-BUDGET_TOKENS = int(os.environ.get("BUDGET_TOKENS", "3000000"))  # prompt tokens, summed over calls
+BUDGET_TOKENS = int(os.environ.get("BUDGET_TOKENS", "3000000"))  # prompt tokens at full price, summed over calls
+CACHED_WEIGHT = 0.1  # a cached token costs a tenth or less of a new one
+DRAFT_AT = 0.4  # share of the budget after which an unsaved deliverable is asked for
+DRAFT_PROMPT = "You have used much of this task's budget and the harness finds nothing saved."
 GUARD_STOP = 10  # repeats refused by the guard before the run is ended
 EMPTY_STOP = 8  # gpt-oss on Vertex drops its tool call in about half of replies
 # run by the harness before the review turn: the model says "verified" without opening its files
@@ -873,6 +877,7 @@ class Agent:
     self.mcp: dict[str, tuple[MCPServer, dict[str, Any]]] = {}
     self.messages: list[dict[str, Any]] = []
     self.prompt_tokens = 0
+    self.cached_tokens = 0  # the part of prompt_tokens read from the cache
     # Each call asks for output_limit(): output_ceiling (MAX_OUTPUT_TOKENS,
     # lowered by shrink_output when the endpoint refuses that many), or less
     # when the context window has less room beside the prompt.
@@ -887,7 +892,8 @@ class Agent:
     self.responses = MODEL.lower().startswith(RESPONSES_MODELS)
     self.finish_margin = FINISH_MARGIN_SEC
     self.last_call, self.repeats, self.guarded = None, 0, 0  # for the repeat guard
-    self.spent = 0  # prompt tokens summed over calls, for BUDGET_TOKENS
+    self.spent = 0  # prompt tokens at full price, for BUDGET_TOKENS
+    self.drafted = False  # whether the check for a saved first version was made
     self.checked = False  # whether the review turn (CHECK_PROMPT) was given
 
   async def run(self) -> str:
@@ -911,7 +917,7 @@ class Agent:
             "content": SYSTEM.format(
                 workdir=self.session.workdir,
                 mcp=mcp,
-                minutes=int(left / 60) if left else "unlimited",
+                minutes=int(min(left or BUDGET_SEC, BUDGET_SEC) / 60),
             ),
         },
         {"role": "user", "content": self.session.instruction},
@@ -924,11 +930,14 @@ class Agent:
       left = self.session.time_left()
       if left is not None and left < self.finish_margin:
         return await self.finish("Time is almost up.")
-      if time.monotonic() - start >= BUDGET_SEC or self.spent > BUDGET_TOKENS:
-        await self.session.log(f"budget: stopped after {int(time.monotonic() - start)}s, {self.spent} tokens")
+      used = max((time.monotonic() - start) / BUDGET_SEC if BUDGET_SEC else 1, self.spent / BUDGET_TOKENS)
+      if used >= 1:
+        await self.session.log(
+            f"budget: stopped after {int(time.monotonic() - start)}s, {int(self.spent)} full-price tokens")
         return await self.finish("You have used this task's time and token budget.")
-      if not self.checked and (time.monotonic() - start >= 0.8 * BUDGET_SEC
-                               or self.spent >= 0.8 * BUDGET_TOKENS):
+      if not self.drafted and used >= DRAFT_AT:
+        await self.request_draft()
+      if not self.checked and used >= 0.8:
         # a budget stop skips the normal review turn, so give it while there is room to act on it
         await self.review(" Most of this task's budget is used: fix what matters most first.")
       try:
@@ -940,7 +949,7 @@ class Agent:
       # what it streamed is the answer if the summary call fails too
       except CutOff:
         return await self.finish("Time is almost up.")
-      self.spent += self.prompt_tokens
+      self.spent += self.prompt_tokens - (1 - CACHED_WEIGHT) * self.cached_tokens
       leak = None if reply.calls else leaked_call(reply.text)
       if leak:
         await self.session.log(f"recovered a {leak[0]} call written as text")
@@ -1014,10 +1023,19 @@ class Agent:
       if self.guarded >= GUARD_STOP:
         return await self.finish("You keep repeating the same tool call.")
       left = self.session.time_left()
-      if left is not None:
-        self.messages[-1]["content"] += f"\n[{int(left // 60)} minutes left]"
+      budget_left = max(0, BUDGET_SEC - (time.monotonic() - start))
+      left = budget_left if left is None else min(left, budget_left)
+      self.messages[-1]["content"] += f"\n[{int(left // 60)} minutes left]"
       if self.prompt_tokens > self.compact_at():
         await self.compact()
+
+  async def request_draft(self) -> None:
+    """Once, part-way through the budget: asks for a first version if none is saved."""
+    self.drafted = True
+    if deliverable_check.MISSING in await self.deliverable_findings():
+      await self.session.log("draft: nothing saved yet, asked for a first version")
+      self.messages.append({"role": "user", "content": (
+          f"{DRAFT_PROMPT} {deliverable_check.MISSING} Then keep improving it in place.")})
 
   async def review(self, note: str = "") -> None:
     """Gives the review turn once: CHECK_PROMPT plus the harness's file findings."""
@@ -1596,9 +1614,11 @@ class Agent:
       reply: Completed `Reply` from `stream()`.
     """
     if reply.usage is None:
-      self.prompt_tokens = self.estimate_prompt_tokens()
+      self.prompt_tokens, self.cached_tokens = self.estimate_prompt_tokens(), 0
       return
     self.prompt_tokens = reply.usage.prompt_tokens or 0
+    details = getattr(reply.usage, "prompt_tokens_details", None)
+    self.cached_tokens = getattr(details, "cached_tokens", 0) or 0
     await self.report(reply)
 
   async def report(self, reply: Reply) -> None:

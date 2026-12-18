@@ -37,12 +37,17 @@ sizing task the agent had solved the whole optimization in `/tmp` and ran out be
 On a heat-rejection task it used 3M tokens in under 8 minutes of reading. Easier tasks are also
 likelier to finish early, so the table shows an association, not the full effect of the budget.
 
-**Two mistakes of ours.**
+**Three mistakes of ours.**
 
+- The agent was told the kit's 6-hour limit, not our 20 minutes, in its instructions and after every
+  tool call. It had no reason to save early.
 - The budget counts cached tokens at full weight, although they cost a twentieth of the price. More
   than half of Gemini's input was cached, so the limit arrived well before the money was spent.
 - The deliverable check looks for defects in files that exist. When no file existed it reported
   "0 findings", which is the wrong message at the worst moment.
+
+All three are now fixed, and the agent is asked for a first saved version at 40% of its budget.
+`[PENDING: measured effect. The scores in this draft predate these fixes.]`
 
 We tuned the budget on Gemma, where it cut tokens by 72% with no measurable loss. It did not
 transfer to a model that reads more before it writes.
@@ -62,7 +67,7 @@ transfer to a model that reads more before it writes.
   repeated refusals end the run.
 - **Provider repairs.** Tool calls returned as plain text are recovered and empty replies retried.
 
-Nothing in the harness detects or special-cases a task. It has 79 unit tests.
+Nothing in the harness detects or special-cases a task. It has 87 unit tests.
 
 ## 3. Engineering reasoning: one task, start to finish
 
@@ -125,8 +130,7 @@ writing as the last step, which is exactly what makes a budget dangerous.
 - **Gemma has plateaued.** Cutting its tokens by 40% left the score within noise, so more compute is
   not what it lacks.
 - **Gemini has not.** 25 of 29 tasks ended at a limit, and those tasks hold all of the lost score.
-- **Where the headroom is:** count cost instead of raw tokens, require a first complete
-  deliverable early, and report a missing deliverable as the most serious finding.
+- **Where the headroom is:** getting correct work saved before a limit, then raising the limit.
 
 ## 6. Limits
 

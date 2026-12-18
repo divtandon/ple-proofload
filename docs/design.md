@@ -26,8 +26,9 @@ harness checks the files itself instead of trusting the report.
 - **Base:** the official `custom-openai` sample, chosen for its tool-server support, history
   compaction and retries.
 - **Reading:** `read_file` returns the text of PDFs.
-- **Budgets:** 20 minutes and 3M input tokens per task. At 80% the review turn runs early, so
-  there is time to act on it.
+- **Budgets:** 20 minutes and 3M full-price input tokens per task; a cached token counts as a
+  tenth. The agent sees this time limit, not the kit's. At 40% it is asked to save a first version
+  if nothing is saved; at 80% the review turn runs early, so there is time to act on it.
 - **Loop guard:** a third identical call in a row is refused; after 10 turns with refusals the run
   ends with a summary.
 - **Deliverable check and review turn:** see the README.
