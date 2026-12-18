@@ -54,7 +54,9 @@ transfer to a model that reads more before it writes.
 
 ## 2. How the harness works
 
-`[FIGURE 1: architecture]`
+![Architecture: the agent loop, the deliverable check and review turn that inspect its files, and a budget timeline with actions at 40, 80 and 100 percent](figures/architecture.png)
+
+*Figure 1. The current harness, including the budget fixes from section 1.*
 
 - **Deliverable check.** Plain code opens every file the agent wrote and flags empty files,
   placeholder text, duplicates, near-empty worksheets and malformed CSV rows, including inside zip
@@ -63,7 +65,8 @@ transfer to a model that reads more before it writes.
   must re-read the requirements and fix the files.
 - **Units tool.** Each unit is a vector over length, mass, time, temperature and current. A
   conversion is refused unless the vectors match.
-- **Guards.** 20 minutes and 3M input tokens per task; a third identical call is refused, and
+- **Guards.** 20 minutes and 3M full-price input tokens per task (a cached token counts as a
+  tenth), with a request for a first draft at 40% if nothing is saved; a third identical call is refused, and
   repeated refusals end the run.
 - **Provider repairs.** Tool calls returned as plain text are recovered and empty replies retried.
 
@@ -99,7 +102,9 @@ writing as the last step, which is exactly what makes a budget dangerous.
 
 ## 4. Cross-model results
 
-`[FIGURE 2: per-task scores, Gemini and Gemma]`
+![Score on each of the 29 development tasks for Gemini 4 Neon and Gemma 4 26B](figures/per-task-scores.png)
+
+*Figure 2. The nine tasks where Gemini scored zero account for 65% of the score it lost.*
 
 | Model, same harness | Tasks | Mean | Check found problems | Loop guard fired | Stopped by budget |
 |---|---|---|---|---|---|
@@ -119,7 +124,10 @@ writing as the last step, which is exactly what makes a budget dangerous.
 
 ## 5. Efficiency and scaling
 
-`[FIGURE 3: score against cost]`
+![Score against estimated model cost per task, on a log scale, for two Gemma runs and one Gemini run](figures/score-vs-cost.png)
+
+*Figure 3. Nearly halving Gemma's cost per task left its mean within noise. Gemini costs about 24
+times as much per task and scores about 9 times as high.*
 
 | Run | Tasks | Mean | Input tokens | Estimated cost |
 |---|---|---|---|---|
