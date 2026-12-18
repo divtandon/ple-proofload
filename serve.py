@@ -363,6 +363,36 @@ def unique_name(name: str, taken: Any) -> str:
   return candidate
 
 
+# gpt-oss on Vertex sometimes returns a tool call as raw harmony text, often without the tool's name
+LEAKED_CALL = re.compile(r"(?:to=(?:functions\.)?([\w.]+)[^<]*)?(?:<\|constrain\|>\w+)?<\|message\|>\s*(\{.*\})",
+                         re.S)
+
+
+def leaked_call(text: str) -> tuple[str, str] | None:
+  """(tool name, arguments JSON) for a tool call written as harmony text, or None.
+
+  Without a recipient, the tool is the only one whose parameters fit the arguments.
+  """
+  match = LEAKED_CALL.search(text or "")
+  if not match:
+    return None
+  try:
+    args = json.loads(match.group(2))
+  except ValueError:
+    return None
+  if not isinstance(args, dict):
+    return None
+  name = match.group(1)
+  if not name:
+    fits = [t["function"]["name"] for t in TOOLS
+            if set(t["function"]["parameters"]["required"]) <= args.keys()
+            <= t["function"]["parameters"]["properties"].keys()]
+    if len(fits) != 1:
+      return None
+    name = fits[0]
+  return name, match.group(2)
+
+
 def visible(text: str) -> str:
   """Strips `<think>...</think>` reasoning blocks from `text`.
 
@@ -910,6 +940,12 @@ class Agent:
       except CutOff:
         return await self.finish("Time is almost up.")
       self.spent += self.prompt_tokens
+      leak = None if reply.calls else leaked_call(reply.text)
+      if leak:
+        await self.session.log(f"recovered a {leak[0]} call written as text")
+        reply.calls = {0: {"id": f"leak{len(self.messages)}", "name": leak[0], "arguments": leak[1],
+                           "extra": {}, "function_extra": {}}}
+        reply.text, reply.finish = "", "tool_calls"
       arguments = [parse_arguments(call) for call in reply.calls.values()]
       if reply.text or reply.calls:
         # A turn with neither (its output went to hidden reasoning, or a content

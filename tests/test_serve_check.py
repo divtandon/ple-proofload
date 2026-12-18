@@ -121,3 +121,24 @@ def test_review_turn_comes_before_the_budget_runs_out(monkeypatch):
                            tokens=1_000_000)
   [review] = prompts(messages)
   assert "budget" in review["content"] and out == "Summary"
+
+
+def test_leaked_call_with_recipient():
+  text = '<|channel|>commentary to=functions.bash <|constrain|>json<|message|>{"command": "ls"}'
+  assert serve.leaked_call(text) == ("bash", '{"command": "ls"}')
+
+
+def test_leaked_call_without_recipient_is_matched_by_its_arguments():
+  assert serve.leaked_call('<|channel|>commentary<|message|>{\n  "path": "task.md"\n}')[0] == "read_file"
+  assert serve.leaked_call('<|message|>{"path": "a.md", "content": "x"}')[0] == "write_file"
+
+
+def test_plain_text_and_bad_json_are_not_calls():
+  assert serve.leaked_call("Done: wrote out.md") is None
+  assert serve.leaked_call("<|message|>{not json") is None
+
+
+def test_a_call_written_as_text_is_run():
+  leaked = '<|channel|>commentary<|message|>{"command": "ls -R"}'
+  out, _, ran = run(3600, [leaked, "Done", "Checked. Done"])
+  assert ran == ["ls -R"] and out == "Checked. Done"
