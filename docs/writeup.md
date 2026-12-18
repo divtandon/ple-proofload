@@ -94,8 +94,8 @@ not for any task.
 - **Job runner.** A coordinator with a SQLite queue hands tasks to workers. A worker holds a lease
   and must send heartbeats; a silent worker's job goes back in the queue, and a result is
   accepted once, only from the worker holding the lease. State survives a coordinator restart.
-  Tested with fake workers. It runs dev tasks side by side, so a full evaluation takes hours,
-  not a day.
+  Tested with fake workers at no cost; not yet used for a full real evaluation, which we ran
+  one task at a time.
 - **runs.db.** Every run's per-task scores, tokens and times go into SQLite, so comparisons are
   queries, not spreadsheets.
 
