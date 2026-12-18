@@ -11,8 +11,8 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
 | 4 | 2026-12-16 | v1 + prompt line: read PDFs with `read_file` | gemma-4-26b | 3 | 0.127 (–, 0.341, 0.039) | 3.71M | 72.2k | Review turn fired on all 3 tasks; PDF tool still unused |
 | 5 | 2026-12-16 | v3: + `read_file <path>` typed in bash runs the real tool | gemma-4-26b | 3 | 0.009 (–, 0.000, 0.026) | 3.35M | 55.8k | Memo task looped (same grep 574 times) and scored 0 |
 | 6 | 2026-12-16 | v4: + repeat guard (3rd identical call in a row not run) | gemma-4-26b | 3 | 0.089 (–, 0.202, 0.065) | 5.40M | 32.4k | Clean run: no loops, review turn on all 3, PDFs read on 2 tasks |
-| 7 | 2026-12-17 | v4 (170630b), full dev set | gemma-4-26b | 29 | 0.056 (25 measured) | 70.86M | 1.36M | Baseline. About $10.76 at the assumed price; 13.4 h wall time |
-| 8 | 2026-12-17 | v5 (45e1811): + 20 min / 3M-token budget, loop stop | gemma-4-26b | 8 | 0.080 | 13.17M | 155.6k | Same 8 tasks as run 7: score 0.086 -> 0.080 (noise), tokens -72%, time 550 -> 148 min |
+| 7 | 2026-12-17 | v4 (462c6e6), full dev set | gemma-4-26b | 29 | 0.056 (25 measured) | 70.86M | 1.36M | Baseline. About $10.76 at the assumed price; 13.4 h wall time |
+| 8 | 2026-12-17 | v5 (a205475): + 20 min / 3M-token budget, loop stop | gemma-4-26b | 8 | 0.080 | 13.17M | 155.6k | Same 8 tasks as run 7: score 0.086 -> 0.080 (noise), tokens -72%, time 550 -> 148 min |
 
 ## Observations
 
@@ -49,7 +49,7 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
   in total, against about 50 before). History was compacted once ("replaced 64 messages with
   notes"), then the run ended with a 400 error from the model server after its summary, and no
   review turn. Next fix: a repeat guard. When the same tool call comes 3 times in a row, the harness
-  returns a note asking for a different approach instead of running it again (added in 7022112).
+  returns a note asking for a different approach instead of running it again (added in 17608e6).
 - Run 5 cost about $0.45, no more than other runs: compaction kept the prompt short while it
   looped. The cost of the loop was the task: memo fell from 0.21-0.34 to 0. Estimated spend
   for all runs so far: about $2.70 at the assumed Gemma price.
@@ -114,25 +114,25 @@ Inspected only our own output files and each task's instructions (no grader file
 - solar-witness-test-package went 0.284 -> 0: in run 7 it scored only after 4.4 hours. The
   budget costs this task; at 20 minutes it does not finish.
 - 4 tasks ended at the budget with no review turn ("no review"): the budget path skips it.
-  The review is where the deliverable check (18ee0b1) runs, so a budget stop should leave time
+  The review is where the deliverable check (889333e) runs, so a budget stop should leave time
   for it. Next fix.
 
 ## gpt-oss 120B: tool calls written as text
 
-- First gpt-oss run (45e1811): every task ended after 0-4 requests with nothing delivered.
+- First gpt-oss run (a205475): every task ended after 0-4 requests with nothing delivered.
 - Not the reasoning effort: the harness already sends `high` to gpt-oss (Vertex accepts
   none/low/medium/high and rejects `max`, which only Gemma-style defaults use).
 - Cause, found by driving the harness's own request code against the proxy: gpt-oss on Vertex
   sometimes returns a tool call as raw harmony text in the reply, e.g.
   `<|channel|>commentary<|message|>{"path": "task.md"}`, often without naming the tool. The
   harness took it for a final answer and stopped.
-- Fix (77dd85f): recognize such text and run it as the tool call; without a name, use the only
+- Fix (e4cbffa): recognize such text and run it as the tool call; without a name, use the only
   tool whose parameters fit the arguments. Generic, tested, and logged when it fires. After the
   fix gpt-oss passes the kit check's smoke and MCP stages.
 
 ## Run 9: all 29 dev tasks, Gemini 4 Neon vs Gemma 4 26B (2026-12-17/18)
 
-Same harness for both (commit 1655a86): time and token budget, review turn with deliverable
+Same harness for both (commit 52a57aa): time and token budget, review turn with deliverable
 findings, units tool, repeat-stop counted per turn, empty replies retried up to 8 times.
 Four tasks at a time (`--trials 4`). Judge: gemma-4-26b-judge.
 
@@ -187,5 +187,5 @@ Four tasks at a time (`--trials 4`). Judge: gemma-4-26b-judge.
   arrived with neither text nor a tool call: 4 of 5 direct requests with one task's prompt. The
   two logs inspected both ended after 2 tool calls.
 - Fixes found in run 8 and applied here: the repeat stop counted every copy of a call in one
-  reply, so one turn with 172 copies ended a task that had scored 0.19 (23021ac); gpt-oss empty
-  replies ended a run after 3 tries (1655a86).
+  reply, so one turn with 172 copies ended a task that had scored 0.19 (7881137); gpt-oss empty
+  replies ended a run after 3 tries (52a57aa).
