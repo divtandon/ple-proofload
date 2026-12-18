@@ -896,6 +896,10 @@ class Agent:
       if time.monotonic() - start >= BUDGET_SEC or self.spent > BUDGET_TOKENS:
         await self.session.log(f"budget: stopped after {int(time.monotonic() - start)}s, {self.spent} tokens")
         return await self.finish("You have used this task's time and token budget.")
+      if not self.checked and (time.monotonic() - start >= 0.8 * BUDGET_SEC
+                               or self.spent >= 0.8 * BUDGET_TOKENS):
+        # a budget stop skips the normal review turn, so give it while there is room to act on it
+        await self.review(" Most of this task's budget is used: fix what matters most first.")
       try:
         reply = await self.complete(head=head)
       except OutOfTime:
@@ -932,14 +936,7 @@ class Agent:
         if visible(reply.text) and not self.checked and (
             left is None or left > self.finish_margin + CHECK_MIN_SEC
         ):
-          self.checked = True
-          found = await self.deliverable_findings()
-          await self.session.log(f"review turn: asked the model to check its work; {len(found)} findings")
-          prompt = CHECK_PROMPT
-          if found:
-            prompt += ("\n\nThe harness opened the files you wrote and found these problems. Fix each one"
-                       " in the file itself:\n" + "\n".join(f"- {line}" for line in found[:30]))
-          self.messages.append({"role": "user", "content": prompt})
+          await self.review()
           continue
         if visible(reply.text) or nudges >= 2:
           return text or self.session.final_message
@@ -982,6 +979,17 @@ class Agent:
         self.messages[-1]["content"] += f"\n[{int(left // 60)} minutes left]"
       if self.prompt_tokens > self.compact_at():
         await self.compact()
+
+  async def review(self, note: str = "") -> None:
+    """Gives the review turn once: CHECK_PROMPT plus the harness's file findings."""
+    self.checked = True
+    found = await self.deliverable_findings()
+    await self.session.log(f"review turn: asked the model to check its work; {len(found)} findings")
+    prompt = CHECK_PROMPT + note
+    if found:
+      prompt += ("\n\nThe harness opened the files you wrote and found these problems. Fix each one"
+                 " in the file itself:\n" + "\n".join(f"- {line}" for line in found[:30]))
+    self.messages.append({"role": "user", "content": prompt})
 
   async def deliverable_findings(self) -> list[str]:
     """Runs deliverable_check.py in the container on files written since the start."""

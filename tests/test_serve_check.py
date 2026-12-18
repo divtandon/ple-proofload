@@ -59,7 +59,7 @@ def run(left, answers, tokens=0, lint=""):
 
 
 def prompts(messages):
-  return [m for m in messages if m["content"].startswith(serve.CHECK_PROMPT)]
+  return [m for m in messages if (m["content"] or "").startswith(serve.CHECK_PROMPT)]
 
 
 def test_review_turn_given_once_before_finishing():
@@ -112,3 +112,12 @@ def test_review_turn_lists_hollow_deliverables():
 def test_review_turn_without_findings_is_the_plain_prompt():
   _, messages, _ = run(3600, ["Done", "Fixed"])
   assert [m["content"] for m in prompts(messages)] == [serve.CHECK_PROMPT]
+
+
+def test_review_turn_comes_before_the_budget_runs_out(monkeypatch):
+  monkeypatch.setattr(serve, "BUDGET_TOKENS", 2_500_000)
+  ls = {"command": "ls"}
+  out, messages, ran = run(3600, [ls, {"command": "pwd"}, {"command": "ls -l"}, "Summary", "x"],
+                           tokens=1_000_000)
+  [review] = prompts(messages)
+  assert "budget" in review["content"] and out == "Summary"
