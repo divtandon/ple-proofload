@@ -176,7 +176,7 @@ Four tasks at a time (`--trials 4`). Judge: gemma-4-26b-judge.
 | Gemini 4 Neon | 80.0 | 46.9 | 2.54 |
 | Gemma 4 26B | 42.4 | 4.2 | 0.64 |
 
-- Gemini scores 1.0 on 10 tasks; 9 tasks score 0 for both models (both routing tasks give
+- Gemini scores 1.0 on 9 tasks; 9 tasks score 0 for both models (both routing tasks give
   their geometry only as images).
 - Estimated Gemini cost about $145 at $3 / $0.15 cached / $15 per 1M tokens.
 - gpt-oss 120B (run v7, 8 tasks) stays near 0: on Vertex about half of its replies arrive with
