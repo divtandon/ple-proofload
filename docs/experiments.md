@@ -118,3 +118,16 @@ Inspected only our own output files and each task's instructions (no grader file
   The review is where the deliverable check (fd1bd13) runs, so a budget stop should leave time
   for it. Next fix.
 
+
+## gpt-oss 120B: tool calls written as text (Dec 17)
+
+- First gpt-oss run (76890c3): every task ended after 0-4 requests with nothing delivered.
+- Not the reasoning effort: the harness already sends `high` to gpt-oss (Vertex accepts
+  none/low/medium/high and rejects `max`, which only Gemma-style defaults use).
+- Cause, found by driving the harness's own request code against the proxy: gpt-oss on Vertex
+  sometimes returns a tool call as raw harmony text in the reply, e.g.
+  `<|channel|>commentary<|message|>{"path": "task.md"}`, often without naming the tool. The
+  harness took it for a final answer and stopped.
+- Fix (506e584): recognize such text and run it as the tool call; without a name, use the only
+  tool whose parameters fit the arguments. Generic, tested, and logged when it fires. After the
+  fix gpt-oss passes the kit check's smoke and MCP stages.
