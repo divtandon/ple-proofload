@@ -11,7 +11,7 @@ Each row is one run. Judge for local runs: Gemma 4 26B (the official judge is Cl
 | 4 | 2026-12-16 | v1 + prompt line: read PDFs with `read_file` | gemma-4-26b | 3 | 0.127 (–, 0.341, 0.039) | 3.71M | 72.2k | Review turn fired on all 3 tasks; PDF tool still unused |
 | 5 | 2026-12-16 | v3: + `read_file <path>` typed in bash runs the real tool | gemma-4-26b | 3 | 0.009 (–, 0.000, 0.026) | 3.35M | 55.8k | Memo task looped (same grep 574 times) and scored 0 |
 | 6 | 2026-12-16 | v4: + repeat guard (3rd identical call in a row not run) | gemma-4-26b | 3 | 0.089 (–, 0.202, 0.065) | 5.40M | 32.4k | Clean run: no loops, review turn on all 3, PDFs read on 2 tasks |
-| 7 | 2026-12-17 | v4 (462c6e6), full dev set | gemma-4-26b | 29 | 0.056 (25 measured) | 70.86M | 1.36M | Baseline. About $10.76 at the assumed price; 13.4 h wall time |
+| 7 | 2026-12-17 | v4 (462c6e6), full dev set | gemma-4-26b | 29 | 0.060 (27 graded after regrading; 0.056 with ungraded tasks as 0) | 70.86M | 1.36M | Baseline. About $10.76 at the assumed price; 13.4 h wall time |
 | 8 | 2026-12-17 | v5 (a205475): + 20 min / 3M-token budget, loop stop | gemma-4-26b | 8 | 0.080 | 13.17M | 155.6k | Same 8 tasks as run 7: score 0.086 -> 0.080 (noise), tokens -72%, time 550 -> 148 min |
 
 ## Observations
@@ -174,8 +174,11 @@ Four tasks at a time (`--trials 4`). Judge: gemma-4-26b-judge.
 | Gemini 4 Neon | 80.0 | 46.9 | 2.54 |
 | Gemma 4 26B | 42.4 | 4.2 | 0.64 |
 
-- Gemini scores 1.0 on 9 tasks; 9 tasks score 0 for both models (both routing tasks give
-  their geometry only as images).
+- Gemini scores 1.0 on 9 tasks; 9 tasks score 0 for both models. All 9 of Gemini's zeros were
+  stopped by the time or token budget, and at least 8 of them had written no deliverable. The 4
+  tasks that finished before a limit all scored 1.0.
+- The deliverable check reported "0 findings" on those 8 tasks because it only inspects files that
+  exist. A missing deliverable should be its first finding.
 - Estimated Gemini cost about $145 at $3 / $0.15 cached / $15 per 1M tokens.
 - The gain is the model's: both columns use the same harness. There is no run of Gemini on the
   unmodified sample harness, so our changes' effect on Gemini is not measured.
