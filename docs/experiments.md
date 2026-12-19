@@ -193,7 +193,9 @@ Four tasks at a time (`--trials 4`). Judge: gemma-4-26b-judge.
   reply, so one turn with 172 copies ended a task that had scored 0.19 (7881137); gpt-oss empty
   replies ended a run after 3 tries (52a57aa).
 
-## After run 9: fixes (not yet measured)
+## After run 9: fixes (not measured)
+
+These are on the `budget-fixes` branch. The submitted entry is the version run 9 measured.
 
 | Problem seen in run 9 | Change |
 |---|---|

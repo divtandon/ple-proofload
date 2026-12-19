@@ -29,7 +29,6 @@ for Claude, GLM, GPT-6 and DeepSeek-V4, `high` for other models).
 from __future__ import annotations
 
 import asyncio
-import base64
 import json
 import os
 import posixpath
@@ -40,11 +39,9 @@ import time
 import types
 from typing import Any
 
-import deliverable_check
 import openai
 import taskbridge
 import units
-import view
 
 MODEL = os.environ.get("MODEL_NAME", "")
 # The model's highest reasoning level: max for Claude, GLM, GPT-6 and
@@ -71,9 +68,6 @@ DIRECT_MCP_CHARS = 40_000
 # functions one request may offer (OpenAI's limit), the built-in four included
 MAX_TOOLS = 128
 KEEP_RECENT_RESULTS = 12
-MAX_IMAGES = 12  # past this many images in the conversation, all but KEEP_IMAGES are dropped
-KEEP_IMAGES = 6
-IMAGE_TOKENS = 1500  # rough size of one image in the prompt
 FINISH_MARGIN_SEC = 180
 RETRY_WAITS = (5, 15, 30, 60, 120)
 # How endpoints word an error saying the conversation no longer fits (xAI's:
@@ -144,7 +138,6 @@ starts in {workdir}), read_file, write_file and edit_file. The container has no 
 How to work:
 - Read the whole task, then look at the files you were given before choosing an approach.
 - Read PDFs with read_file: it returns their text. grep and cat cannot read PDFs.
-- Look at drawings, scans and photos with view_image; their text alone misses the geometry. Zoom with region.
 - Convert units with the units tool; it refuses mismatched dimensions.
 - Work in small, verified steps. Compute numbers with code rather than by hand, and check units.
 - When the task says how the result is checked (a time limit, a format, a test), check it that way yourself.
@@ -180,11 +173,8 @@ REPEAT_NOTE = ("Not run: you made this exact call twice in a row already and got
                " you have, or try a different approach.")
 CHECK_MIN_SEC = 300  # skip the review when less time than this is left
 # the kit allows hours per task; past these the score rarely rises but cost does
-BUDGET_SEC = int(os.environ.get("BUDGET_SEC", "2700"))
-BUDGET_TOKENS = int(os.environ.get("BUDGET_TOKENS", "3000000"))  # prompt tokens at full price, summed over calls
-CACHED_WEIGHT = 0.1  # a cached token costs a tenth or less of a new one
-DRAFT_AT = 0.4  # share of the budget after which an unsaved deliverable is asked for
-DRAFT_PROMPT = "You have used much of this task's budget and the harness finds nothing saved."
+BUDGET_SEC = int(os.environ.get("BUDGET_SEC", "1200"))
+BUDGET_TOKENS = int(os.environ.get("BUDGET_TOKENS", "3000000"))  # prompt tokens, summed over calls
 GUARD_STOP = 10  # repeats refused by the guard before the run is ended
 EMPTY_STOP = 8  # gpt-oss on Vertex drops its tool call in about half of replies
 # run by the harness before the review turn: the model says "verified" without opening its files
@@ -271,22 +261,6 @@ TOOLS = [
         old_text={"type": "string"},
         new_text={"type": "string"},
         replace_all={"type": "boolean"},
-    ),
-    tool(
-        "view_image",
-        "Look at an image file, or at one page of a PDF as an image. Large"
-        " sheets are shrunk: pass region to zoom into part of one.",
-        ["path"],
-        path={"type": "string"},
-        page={"type": "integer", "description": "PDF page, from 1 (default 1)."},
-        region={
-            "type": "array",
-            "items": {"type": "number"},
-            "description": (
-                "[left, top, right, bottom] as fractions of the sheet, e.g."
-                " [0.5, 0, 1, 0.5] for the top right quarter."
-            ),
-        },
     ),
     tool(
         "units",
@@ -413,9 +387,7 @@ def leaked_call(text: str) -> tuple[str, str] | None:
   if not name:
     fits = [t["function"]["name"] for t in TOOLS
             if set(t["function"]["parameters"]["required"]) <= args.keys()
-            <= t["function"]["parameters"]["properties"].keys()
-            # takes a lone path like read_file; gpt-oss, which leaks calls, has no vision
-            and t["function"]["name"] != "view_image"]
+            <= t["function"]["parameters"]["properties"].keys()]
     if len(fits) != 1:
       return None
     name = fits[0]
@@ -605,15 +577,7 @@ def response_input(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
           "output": m["content"],
       })
     elif m["role"] != "assistant":
-      content = m["content"]
-      if isinstance(content, list):  # images, from view_image
-        content = [
-            {"type": "input_image", "image_url": p["image_url"]["url"]}
-            if p["type"] == "image_url"
-            else {"type": "input_text", "text": p["text"]}
-            for p in content
-        ]
-      items.append({"role": m["role"], "content": content})
+      items.append({"role": m["role"], "content": m["content"]})
     elif "output_items" in m:
       calls = iter(m.get("tool_calls") or [])
       for item in m["output_items"]:
@@ -909,7 +873,6 @@ class Agent:
     self.mcp: dict[str, tuple[MCPServer, dict[str, Any]]] = {}
     self.messages: list[dict[str, Any]] = []
     self.prompt_tokens = 0
-    self.cached_tokens = 0  # the part of prompt_tokens read from the cache
     # Each call asks for output_limit(): output_ceiling (MAX_OUTPUT_TOKENS,
     # lowered by shrink_output when the endpoint refuses that many), or less
     # when the context window has less room beside the prompt.
@@ -924,10 +887,7 @@ class Agent:
     self.responses = MODEL.lower().startswith(RESPONSES_MODELS)
     self.finish_margin = FINISH_MARGIN_SEC
     self.last_call, self.repeats, self.guarded = None, 0, 0  # for the repeat guard
-    self.spent = 0  # prompt tokens at full price, for BUDGET_TOKENS
-    self.vision = True  # until the endpoint refuses an image
-    self.images: list[dict[str, Any]] = []  # content parts view_image made this turn
-    self.drafted = False  # whether the check for a saved first version was made
+    self.spent = 0  # prompt tokens summed over calls, for BUDGET_TOKENS
     self.checked = False  # whether the review turn (CHECK_PROMPT) was given
 
   async def run(self) -> str:
@@ -951,7 +911,7 @@ class Agent:
             "content": SYSTEM.format(
                 workdir=self.session.workdir,
                 mcp=mcp,
-                minutes=int(min(left or BUDGET_SEC, BUDGET_SEC) / 60),
+                minutes=int(left / 60) if left else "unlimited",
             ),
         },
         {"role": "user", "content": self.session.instruction},
@@ -964,14 +924,11 @@ class Agent:
       left = self.session.time_left()
       if left is not None and left < self.finish_margin:
         return await self.finish("Time is almost up.")
-      used = max((time.monotonic() - start) / BUDGET_SEC if BUDGET_SEC else 1, self.spent / BUDGET_TOKENS)
-      if used >= 1:
-        await self.session.log(
-            f"budget: stopped after {int(time.monotonic() - start)}s, {int(self.spent)} full-price tokens")
+      if time.monotonic() - start >= BUDGET_SEC or self.spent > BUDGET_TOKENS:
+        await self.session.log(f"budget: stopped after {int(time.monotonic() - start)}s, {self.spent} tokens")
         return await self.finish("You have used this task's time and token budget.")
-      if not self.drafted and used >= DRAFT_AT:
-        await self.request_draft()
-      if not self.checked and used >= 0.8:
+      if not self.checked and (time.monotonic() - start >= 0.8 * BUDGET_SEC
+                               or self.spent >= 0.8 * BUDGET_TOKENS):
         # a budget stop skips the normal review turn, so give it while there is room to act on it
         await self.review(" Most of this task's budget is used: fix what matters most first.")
       try:
@@ -983,7 +940,7 @@ class Agent:
       # what it streamed is the answer if the summary call fails too
       except CutOff:
         return await self.finish("Time is almost up.")
-      self.spent += self.prompt_tokens - (1 - CACHED_WEIGHT) * self.cached_tokens
+      self.spent += self.prompt_tokens
       leak = None if reply.calls else leaked_call(reply.text)
       if leak:
         await self.session.log(f"recovered a {leak[0]} call written as text")
@@ -1057,40 +1014,10 @@ class Agent:
       if self.guarded >= GUARD_STOP:
         return await self.finish("You keep repeating the same tool call.")
       left = self.session.time_left()
-      budget_left = max(0, BUDGET_SEC - (time.monotonic() - start))
-      left = budget_left if left is None else min(left, budget_left)
-      self.messages[-1]["content"] += f"\n[{int(left // 60)} minutes left]"
-      if self.images:
-        # after all the turn's tool results: not every endpoint takes images inside one
-        self.messages.append({"role": "user", "content": self.images})
-        self.images = []
-        if self.image_count() > MAX_IMAGES:
-          self.drop_images(KEEP_IMAGES)
+      if left is not None:
+        self.messages[-1]["content"] += f"\n[{int(left // 60)} minutes left]"
       if self.prompt_tokens > self.compact_at():
         await self.compact()
-
-  def image_count(self) -> int:
-    """Returns how many images the conversation holds."""
-    return sum(p["type"] == "image_url" for m in self.messages if isinstance(m.get("content"), list)
-               for p in m["content"])
-
-  def drop_images(self, keep: int) -> None:
-    """Replaces all but the newest `keep` images with a note."""
-    extra = self.image_count() - keep
-    for m in self.messages:
-      if isinstance(m.get("content"), list):
-        for i, p in enumerate(m["content"]):
-          if p["type"] == "image_url" and extra > 0:
-            m["content"][i] = {"type": "text", "text": "[image removed to save context; view it again if needed]"}
-            extra -= 1
-
-  async def request_draft(self) -> None:
-    """Once, part-way through the budget: asks for a first version if none is saved."""
-    self.drafted = True
-    if deliverable_check.MISSING in await self.deliverable_findings():
-      await self.session.log("draft: nothing saved yet, asked for a first version")
-      self.messages.append({"role": "user", "content": (
-          f"{DRAFT_PROMPT} {deliverable_check.MISSING} Then keep improving it in place.")})
 
   async def review(self, note: str = "") -> None:
     """Gives the review turn once: CHECK_PROMPT plus the harness's file findings."""
@@ -1340,11 +1267,6 @@ class Agent:
           or (not measured and self.output_limit() < sent)
           or self.cut_unread()
       )
-    if self.vision and self.image_count() and re.search(r"image|vision|multimodal", error, re.I):
-      self.vision = False
-      self.drop_images(0)
-      await self.session.log(f"images: refused by the model, removed ({error[:200]})")
-      return True
     return (
         self.use_responses(error)
         or self.use_max_tokens(error)
@@ -1496,20 +1418,19 @@ class Agent:
   def estimate_prompt_tokens(self) -> int:
     """Estimates prompt token count at four JSON characters per token.
 
-    Counts an image as IMAGE_TOKENS: its base64 text is far longer.
     Skips `output_items`, which repeat a Responses API turn's text and calls
     plus encrypted reasoning whose length does not track its token count.
 
     Returns:
       Estimated number of tokens in `self.messages`.
     """
-    size = 0
-    for m in self.messages:
-      m = {k: v for k, v in m.items() if k != "output_items"}
-      if isinstance(m.get("content"), list):
-        m["content"] = [p for p in m["content"] if p["type"] != "image_url"]
-      size += len(json.dumps(m))
-    return size // 4 + IMAGE_TOKENS * self.image_count()
+    return (
+        sum(
+            len(json.dumps({k: v for k, v in m.items() if k != "output_items"}))
+            for m in self.messages
+        )
+        // 4
+    )
 
   async def stream(
       self,
@@ -1675,11 +1596,9 @@ class Agent:
       reply: Completed `Reply` from `stream()`.
     """
     if reply.usage is None:
-      self.prompt_tokens, self.cached_tokens = self.estimate_prompt_tokens(), 0
+      self.prompt_tokens = self.estimate_prompt_tokens()
       return
     self.prompt_tokens = reply.usage.prompt_tokens or 0
-    details = getattr(reply.usage, "prompt_tokens_details", None)
-    self.cached_tokens = getattr(details, "cached_tokens", 0) or 0
     await self.report(reply)
 
   async def report(self, reply: Reply) -> None:
@@ -1729,7 +1648,6 @@ class Agent:
           "read_file": self.read_file,
           "write_file": self.write_file,
           "edit_file": self.edit_file,
-          "view_image": self.view_image,
           "units": self.units,
       }.get(name)
       return (
@@ -1808,23 +1726,10 @@ class Agent:
       return await self.pdf_text(path, len(data))
     if b"\0" in data[:8192]:
       return (
-          f"{path} is a binary file ({len(data)} bytes); look at an image with"
-          " view_image, inspect anything else with bash (python3, unzip -l, ...)"
+          f"{path} is a binary file ({len(data)} bytes); inspect it with bash"
+          " (python3, unzip -l, ...)"
       )
     return data.decode("utf-8", "replace") or "(empty file)"
-
-  async def view_image(self, path: str, page: int = 1, region: list[float] | None = None) -> str:
-    """Queues an image or PDF page for the model; run() adds it after the tool results."""
-    if not self.vision:
-      return "error: this model cannot read images; extract what you need with code"
-    # rendering a large sheet takes a second or more, so it runs outside the event loop
-    data, note = await asyncio.to_thread(view.render, await self.session.read_file(self.path(path)), page, region)
-    kind = "png" if data.startswith(b"\x89PNG") else "jpeg"
-    self.images += [
-        {"type": "text", "text": f"{path} ({note})"},
-        {"type": "image_url", "image_url": {"url": f"data:image/{kind};base64,{base64.b64encode(data).decode()}"}},
-    ]
-    return f"{path}: {note}. The image follows."
 
   async def units(self, value: float, from_unit: str, to_unit: str) -> str:
     """Converts `value` with units.py, to 6 significant figures."""
@@ -1845,7 +1750,7 @@ class Agent:
     if code != "exit code 0" or text.strip() in ("", "(no output)"):
       return (
           f"{path} is a PDF ({size} bytes) with no extractable text (scanned,"
-          " or no PDF tool in the container); look at its pages with view_image"
+          " or no PDF tool in the container); inspect it with bash (python3)"
       )
     return f"[text extracted from PDF {path}; pages separated by form feeds]\n{text}"
 

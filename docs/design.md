@@ -25,12 +25,9 @@ harness checks the files itself instead of trusting the report.
 
 - **Base:** the official `custom-openai` sample, chosen for its tool-server support, history
   compaction and retries.
-- **Reading:** `read_file` returns the text of PDFs. `view_image` shows the model an image or a PDF
-  page and can zoom into a region. Older images are dropped to save context, and a model without
-  vision continues on text alone.
-- **Budgets:** 45 minutes and 3M full-price input tokens per task; a cached token counts as a
-  tenth. The agent sees this time limit, not the kit's. At 40% it is asked to save a first version
-  if nothing is saved; at 80% the review turn runs early, so there is time to act on it.
+- **Reading:** `read_file` returns the text of PDFs.
+- **Budgets:** 20 minutes and 3M input tokens per task. At 80% the review turn runs early, so
+  there is time to act on it.
 - **Loop guard:** a third identical call in a row is refused; after 10 turns with refusals the run
   ends with a summary.
 - **Deliverable check and review turn:** see the README.
@@ -46,8 +43,8 @@ harness checks the files itself instead of trusting the report.
 | Leases and heartbeats from distributed systems | `runner/` reassigns a job when its worker goes silent | Built, tested with simulated workers |
 | Relational storage of results | `scripts/runs_db.py` stores scores, tokens and times | Built |
 | Continuous integration | Tests run on every push | Built |
-| Computer vision: look at a sheet, then zoom into a region | `view.py` renders images and PDF pages for the model | Built, not yet measured |
-| Checkpointing: save progress before a failure | A first version is requested at 40% of the budget | Built, not yet measured |
+| Computer vision: look at a sheet, then zoom into a region | `view.py` renders images and PDF pages for the model | On the `budget-fixes` branch, not measured |
+| Checkpointing: save progress before a failure | A first version is requested at 40% of the budget | On the `budget-fixes` branch, not measured |
 
 **Left out on purpose.** Route finding, clash detection, drawing-grid transforms and code-table
 lookups are not harness tools. The model can write that code in the task container, and a built-in

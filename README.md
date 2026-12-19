@@ -25,16 +25,18 @@ This table compares models, not harnesses. Every run, including the ones that fa
 ## How it works
 
 1. **Agent loop** (`serve.py`): reads the task, calls tools, keeps its context within limits.
-2. **Budgets and loop guards:** 45 minutes and 3M full-price input tokens per task, with an
-   early request to save a first version; repeated identical calls
+2. **Budgets and loop guards:** 20 minutes and 3M input tokens per task; repeated identical calls
    are refused, then end the run.
 3. **Deliverable check** (`deliverable_check.py`): flags empty files, placeholder text, duplicate
    files, near-empty worksheets and malformed CSV rows, including inside zip files.
 4. **Review turn:** the findings go back to the model, which fixes the files before finishing.
-5. **Drawings** (`view.py`): shows the model images and PDF pages, with zoom.
-6. **Unit conversion** (`units.py`): refuses conversions between mismatched dimensions.
+5. **Unit conversion** (`units.py`): refuses conversions between mismatched dimensions.
 
-[docs/design.md](docs/design.md) gives the reasoning behind each part.
+[docs/design.md](docs/design.md) gives the reasoning behind each part. `artifacts/` holds the files
+Gemini 4 Neon produced in the 29-task run.
+
+The `budget-fixes` branch has five later fixes that no evaluation run has measured, so they are not
+part of this entry.
 
 ## Layout
 

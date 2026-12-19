@@ -1,12 +1,12 @@
 # ple-proofload: test the deliverable, not the claim
 
-**Repository:** https://github.com/divtandon/ple-proofload · **Commit:** `[PENDING: final SHA]`
+**Repository:** https://github.com/divtandon/ple-proofload · **Commit:** the one named in our Kaggle writeup
 
 **Headline.** With one harness, Gemini 4 Neon scores **0.521** on the 29 development tasks and
 Gemma 4 26B scores **0.055**. The two fail in opposite ways. Gemma hands in hollow files and calls
 them verified. Gemini does the engineering, then runs out of budget before saving it: all 9 of its
 zero scores were cut off by our own limits, and all 4 tasks it finished unaided scored 1.0.
-`[PENDING: what the harness adds over the unmodified sample on Gemini]`
+We submit the exact harness version that produced these scores.
 
 *Scores come from the local judge `gemma-4-26b-judge`, not the official one, with one run per
 configuration. Treat them as approximate.*
@@ -49,32 +49,31 @@ likelier to finish early, so the table shows an association, not the full effect
 - The harness could not show the model an image. Three of the nine zeros give key content only as
   drawings, so Gemini spent its budget decoding pixels with code, though it can read drawings.
 
-All four are now fixed, and the agent is asked for a first saved version at 40% of its budget.
-`[PENDING: measured effect. The scores in this draft predate these fixes.]`
+We wrote fixes for all four, plus a request for a first saved version at 40% of the budget. They are
+on the `budget-fixes` branch and pass their unit tests, but we stopped paid evaluation runs before
+measuring them. The entry therefore stays on the version we did measure.
 
 We tuned the budget on Gemma, where it cut tokens by 72% with no measurable loss. It did not
 transfer to a model that reads more before it writes.
 
 ## 2. How the harness works
 
-![Architecture: the agent loop, the deliverable check and review turn that inspect its files, and a budget timeline with actions at 40, 80 and 100 percent](figures/architecture.png)
+![Architecture: the agent loop, the deliverable check and review turn that inspect its files, and a budget timeline with actions at 80 and 100 percent](figures/architecture.png)
 
-*Figure 1. The current harness, including the fixes from section 1.*
+*Figure 1. The submitted harness.*
 
 - **Deliverable check.** Plain code opens every file the agent wrote and flags empty files,
   placeholder text, duplicates, near-empty worksheets and malformed CSV rows, including inside zip
   files.
 - **Review turn.** Before finishing, or at 80% of the budget, the agent gets those findings and
   must re-read the requirements and fix the files.
-- **Drawings.** The model can look at an image or a PDF page and zoom into a region.
 - **Units tool.** Each unit is a vector over length, mass, time, temperature and current. A
   conversion is refused unless the vectors match.
-- **Guards.** 45 minutes and 3M full-price input tokens per task (a cached token counts as a
-  tenth), with a request for a first draft at 40% if nothing is saved; a third identical call is refused, and
+- **Guards.** 20 minutes and 3M input tokens per task; a third identical call is refused, and
   repeated refusals end the run.
 - **Provider repairs.** Tool calls returned as plain text are recovered and empty replies retried.
 
-Nothing in the harness detects or special-cases a task. It has 107 unit tests.
+Nothing in the harness detects or special-cases a task. It has 79 unit tests.
 
 ## 3. Engineering reasoning: one task, start to finish
 
@@ -123,8 +122,8 @@ writing as the last step, which is exactly what makes a budget dangerous.
 - **gpt-oss exposed a serving problem.** Replies often arrived with neither text nor a tool call
   (4 of 5 direct requests with one task's prompt), so most tasks ended within a few steps.
 
-**Harness against sample, same model.** `[PENDING: Gemini on the unmodified sample, 8 tasks, vs
-0.600 and about $41 for ours]`
+**What we did not measure.** We never ran the unmodified sample on Gemini, so these results compare
+models under one harness. They do not show how much of Gemini's 0.521 the harness adds.
 
 ## 5. Efficiency and scaling
 
@@ -142,15 +141,16 @@ times as much per task and scores about 9 times as high.*
 - **Gemma has plateaued.** Cutting its tokens by 40% left the score within noise, so more compute is
   not what it lacks.
 - **Gemini has not.** 25 of 29 tasks ended at a limit, and those tasks hold all of the lost score.
-- **Where the headroom is:** getting correct work saved before a limit, then raising the limit.
+- **Where we expect the headroom:** getting correct work saved before a limit, then raising the limit.
 
 ## 6. Limits
 
 - One run per configuration. On repeated runs a single task moved by more than 0.1.
+- The fixes for our four mistakes are untested at scale, so the entry does not include them.
 - The local judge failed on one Gemma task, which we report as ungraded rather than zero.
 - The harness was developed with an AI coding assistant.
 
 ## 7. Reproducing
 
-`artifacts/` comes from `eval/run.py`. `docs/experiments.md` logs every run, including the failed
+`artifacts/` holds the files from the 29-task Gemini run, exported by the official kit. `docs/experiments.md` logs every run, including the failed
 ones, with the commit that introduced each fix.
